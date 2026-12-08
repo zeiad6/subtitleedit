@@ -1,0 +1,196 @@
+﻿using Nikse.SubtitleEdit.Core.Common;
+using Nikse.SubtitleEdit.Core.SubtitleFormats;
+
+namespace LibSETests.SubtitleFormats;
+
+[Collection("NonParallelTests")]
+public class TimedTextImsc11Test
+{
+    [Fact]
+    public void Italic_Trailing_Space_Preserved()
+    {
+        var sut = new TimedTextImsc11();
+
+        var xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+                  "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:tts=\"http://www.w3.org/ns/ttml#styling\" xmlns:ttp=\"http://www.w3.org/ns/ttml#parameter\" ttp:profile=\"http://www.w3.org/ns/ttml/profile/imsc1/text\" ttp:timeBase=\"media\" xml:lang=\"en\">" +
+                  "<head><styling>" +
+                  "<style xml:id=\"italic\" tts:fontStyle=\"italic\"/>" +
+                  "</styling></head>" +
+                  "<body><div>" +
+                  "<p begin=\"00:00:01.000\" end=\"00:00:03.000\"><span style=\"italic\">word </span><span>next</span></p>" +
+                  "</div></body></tt>";
+
+        var subtitle = new Subtitle();
+        sut.LoadSubtitle(subtitle, xml.SplitToLines(), "test.xml");
+
+        Assert.Single(subtitle.Paragraphs);
+        Assert.Equal("<i>word </i>next", subtitle.Paragraphs[0].Text);
+    }
+
+    [Fact]
+    public void Italic_Leading_Space_Preserved()
+    {
+        var sut = new TimedTextImsc11();
+
+        var xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+                  "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:tts=\"http://www.w3.org/ns/ttml#styling\" xmlns:ttp=\"http://www.w3.org/ns/ttml#parameter\" ttp:profile=\"http://www.w3.org/ns/ttml/profile/imsc1/text\" ttp:timeBase=\"media\" xml:lang=\"en\">" +
+                  "<head><styling>" +
+                  "<style xml:id=\"italic\" tts:fontStyle=\"italic\"/>" +
+                  "</styling></head>" +
+                  "<body><div>" +
+                  "<p begin=\"00:00:01.000\" end=\"00:00:03.000\"><span>word</span><span style=\"italic\"> next</span></p>" +
+                  "</div></body></tt>";
+
+        var subtitle = new Subtitle();
+        sut.LoadSubtitle(subtitle, xml.SplitToLines(), "test.xml");
+
+        Assert.Single(subtitle.Paragraphs);
+        Assert.Equal("word<i> next</i>", subtitle.Paragraphs[0].Text);
+    }
+
+    [Fact]
+    public void ToText_Uses_Properties_From_Header()
+    {
+        var oldFrameRate = Configuration.Settings.General.CurrentFrameRate;
+        var oldTimeCodeFormat = Configuration.Settings.SubtitleSettings.TimedTextImsc11TimeCodeFormat;
+
+        try
+        {
+            Configuration.Settings.General.CurrentFrameRate = 25;
+            Configuration.Settings.SubtitleSettings.TimedTextImsc11TimeCodeFormat = "hh:mm:ss.ms";
+
+            var sut = new TimedTextImsc11();
+            var subtitle = new Subtitle
+            {
+                Header = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+                         "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:ttm=\"http://www.w3.org/ns/ttml#metadata\" xmlns:tts=\"http://www.w3.org/ns/ttml#styling\" xmlns:ttp=\"http://www.w3.org/ns/ttml#parameter\" " +
+                         "xml:lang=\"de-DE\" ttp:profile=\"http://www.w3.org/ns/ttml/profile/imsc1/text\" ttp:timeBase=\"smpte\" ttp:frameRate=\"30\" ttp:frameRateMultiplier=\"1000 1001\" ttp:dropMode=\"dropNTSC\">" +
+                         "<head>" +
+                         "<metadata><ttm:title>Original title</ttm:title></metadata>" +
+                         "<styling><style xml:id=\"style.center\" tts:color=\"#00ff00\"/></styling>" +
+                         "<layout><region xml:id=\"region.bottomCenter\" tts:origin=\"10% 70%\" tts:extent=\"80% 20%\" tts:displayAlign=\"after\" tts:textAlign=\"center\"/></layout>" +
+                         "</head>" +
+                         "<body style=\"style.center\" region=\"region.bottomCenter\"><div /></body>" +
+                         "</tt>",
+            };
+            subtitle.Paragraphs.Add(new Paragraph("Default region", 1000, 2000));
+            subtitle.Paragraphs.Add(new Paragraph("{\\an8}Top region", 3000, 4000));
+
+            var xml = sut.ToText(subtitle, "Fallback title");
+
+            Assert.Contains("xml:lang=\"de-DE\"", xml);
+            Assert.Contains("ttp:timeBase=\"smpte\"", xml);
+            Assert.Contains("ttp:frameRate=\"30\"", xml);
+            Assert.Contains("ttp:frameRateMultiplier=\"1000 1001\"", xml);
+            Assert.Contains("ttp:dropMode=\"dropNTSC\"", xml);
+            Assert.Contains("<ttm:title>Original title</ttm:title>", xml);
+            Assert.Contains("xml:id=\"style.center\" tts:color=\"#00ff00\"", xml);
+            Assert.Contains("xml:id=\"region.bottomCenter\" tts:origin=\"10% 70%\"", xml);
+            Assert.DoesNotContain("xml:id=\"style.center\" tts:color=\"#ffffff\"", xml);
+            Assert.DoesNotContain("xml:id=\"region.bottomCenter\" tts:origin=\"17.583% 73.414%\"", xml);
+            Assert.Contains("<body style=\"style.center\" region=\"region.bottomCenter\">", xml);
+            Assert.Contains("<p begin=\"00:00:01.000\" end=\"00:00:02.000\" region=\"region.bottomCenter\">", xml);
+            Assert.Contains("<p begin=\"00:00:03.000\" end=\"00:00:04.000\" region=\"region.topCenter\">", xml);
+        }
+        finally
+        {
+            Configuration.Settings.General.CurrentFrameRate = oldFrameRate;
+            Configuration.Settings.SubtitleSettings.TimedTextImsc11TimeCodeFormat = oldTimeCodeFormat;
+        }
+    }
+
+    [Theory]
+    [InlineData("test.xml")]
+    [InlineData("test.ttml")]
+    [InlineData("test.dfxp")]
+    public void IsMine_Accepts_All_Imsc_Extensions_And_Keeps_Consecutive_Line_Breaks(string fileName)
+    {
+        var oldExtension = Configuration.Settings.SubtitleSettings.TimedTextImsc11FileExtension;
+        try
+        {
+            Configuration.Settings.SubtitleSettings.TimedTextImsc11FileExtension = ".xml";
+            var xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+                      "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:ttp=\"http://www.w3.org/ns/ttml#parameter\" xml:lang=\"en\" ttp:profile=\"http://www.w3.org/ns/ttml/profile/imsc1/text\" ttp:timeBase=\"media\">" +
+                      "<body><div>" +
+                      "<p begin=\"00:00:01.000\" end=\"00:00:03.000\">A<br/><br/><br/>B</p>" +
+                      "</div></body></tt>";
+            var lines = xml.SplitToLines();
+
+            Assert.True(new TimedTextImsc11().IsMine(lines, fileName));
+
+            var subtitle = new Subtitle();
+            var format = subtitle.ReloadLoadSubtitle(lines, fileName, null);
+            Assert.IsType<TimedTextImsc11>(format);
+            Assert.Equal("A" + Environment.NewLine + Environment.NewLine + Environment.NewLine + "B", subtitle.Paragraphs[0].Text);
+        }
+        finally
+        {
+            Configuration.Settings.SubtitleSettings.TimedTextImsc11FileExtension = oldExtension;
+        }
+    }
+
+    private static string TrailingBreaksXml() =>
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+        "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:ttp=\"http://www.w3.org/ns/ttml#parameter\" xml:lang=\"en\" ttp:profile=\"http://www.w3.org/ns/ttml/profile/imsc1/text\" ttp:timeBase=\"media\">" +
+        "<body><div>" +
+        "<p begin=\"00:00:01.000\" end=\"00:00:03.000\">A<br/><br/><br/>B</p>" +
+        "<p begin=\"00:00:04.000\" end=\"00:00:06.000\">C<br/><br/><br/></p>" +
+        "</div></body></tt>";
+
+    [Fact]
+    public void Trailing_Forced_Line_Breaks_Are_Preserved()
+    {
+        // #15289: the reader ran TrimEnd() over ReadParagraph(), so every trailing <br/> was
+        // dropped - three of them is a layout-significant blank line in TTML.
+        var sut = new TimedTextImsc11();
+        var subtitle = new Subtitle();
+
+        sut.LoadSubtitle(subtitle, TrailingBreaksXml().SplitToLines(), "test.xml");
+
+        Assert.Equal(2, subtitle.Paragraphs.Count);
+        Assert.Equal("A" + Environment.NewLine + Environment.NewLine + Environment.NewLine + "B",
+            subtitle.Paragraphs[0].Text);
+        Assert.Equal("C" + Environment.NewLine + Environment.NewLine + Environment.NewLine,
+            subtitle.Paragraphs[1].Text);
+    }
+
+    [Fact]
+    public void Trailing_Source_Whitespace_Is_Still_Trimmed()
+    {
+        // The TrimEnd() also kept source formatting out of the text: an inline trailing space and
+        // an indented paragraph must both come back without trailing whitespace.
+        var sut = new TimedTextImsc11();
+        var compact = TrailingBreaksXml().Replace("C<br/><br/><br/>", "C  ");
+        var indented = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+                      "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:ttp=\"http://www.w3.org/ns/ttml#parameter\" xml:lang=\"en\" ttp:profile=\"http://www.w3.org/ns/ttml/profile/imsc1/text\" ttp:timeBase=\"media\">" +
+                      "<body><div>\n" +
+                      "  <p begin=\"00:00:01.000\" end=\"00:00:03.000\">Hello world</p>\n" +
+                      "</div></body></tt>";
+
+        var compactSubtitle = new Subtitle();
+        sut.LoadSubtitle(compactSubtitle, compact.SplitToLines(), "test.xml");
+        var indentedSubtitle = new Subtitle();
+        sut.LoadSubtitle(indentedSubtitle, indented.SplitToLines(), "test.xml");
+
+        Assert.Equal("C", compactSubtitle.Paragraphs[1].Text);
+        Assert.Equal("Hello world", indentedSubtitle.Paragraphs[0].Text);
+    }
+
+    [Fact]
+    public void LoadSaveLoad_Keeps_Trailing_Forced_Line_Breaks()
+    {
+        var sut = new TimedTextImsc11();
+        var subtitle = new Subtitle();
+        sut.LoadSubtitle(subtitle, TrailingBreaksXml().SplitToLines(), "test.xml");
+
+        var saved = sut.ToText(subtitle, "title");
+        var reloaded = new Subtitle();
+        new TimedTextImsc11().LoadSubtitle(reloaded, saved.SplitToLines(), "test.xml");
+
+        Assert.Equal(subtitle.Paragraphs.Count, reloaded.Paragraphs.Count);
+        Assert.Equal("A" + Environment.NewLine + Environment.NewLine + Environment.NewLine + "B",
+            reloaded.Paragraphs[0].Text);
+        Assert.Equal("C" + Environment.NewLine + Environment.NewLine + Environment.NewLine,
+            reloaded.Paragraphs[1].Text);
+    }
+}

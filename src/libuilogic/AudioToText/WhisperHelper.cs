@@ -1,0 +1,441 @@
+﻿using Nikse.SubtitleEdit.Core.Common;
+
+namespace Nikse.SubtitleEdit.UiLogic.AudioToText
+{
+    public static class WhisperHelper
+    {
+        public static IWhisperModel GetWhisperModel()
+        {
+            return GetWhisperModel(Configuration.Settings.Tools.WhisperChoice);
+        }
+
+        public static IWhisperModel GetWhisperModel(string whisperChoice)
+        {
+            if (whisperChoice == WhisperChoice.Cpp || whisperChoice == WhisperChoice.CppCuBlas)
+            {
+                return new WhisperCppModel();
+            }
+
+            if (whisperChoice == WhisperChoice.ConstMe)
+            {
+                return new WhisperConstMeModel();
+            }
+
+            if (whisperChoice == WhisperChoice.CTranslate2)
+            {
+                return new WhisperCTranslate2Model();
+            }
+
+            if (whisperChoice == WhisperChoice.PurfviewFasterWhisperXxl)
+            {
+                return new WhisperPurfviewFasterWhisperModel();
+            }
+
+            return new WhisperModel();
+        }
+
+        public static string? GetWhisperFolder()
+        {
+            return GetWhisperFolder(Configuration.Settings.Tools.WhisperChoice);
+        }
+
+        public static string? GetWhisperFolder(string whisperChoice)
+        {
+            if (Configuration.IsRunningOnLinux && whisperChoice == WhisperChoice.Cpp)
+            {
+                var path = Path.Combine(Configuration.DataDirectory, "SpeechToText", "Cpp");
+                return Directory.Exists(path) ? path : null;
+            }
+
+            // Test the PARAMETER, not the saved engine: every other branch in this method does.
+            // Reading the global meant that with "CPP cuBLAS" saved in settings, asking for any
+            // other engine's folder (OpenAi, DashScope, OpenAiCompatible, OpenRouter) returned the
+            // cuBLAS folder - and asking for cuBLAS itself never resolved through the parameter.
+            if (whisperChoice == WhisperChoice.CppCuBlas)
+            {
+                var path = Path.Combine(Configuration.DataDirectory, "SpeechToText", WhisperChoice.CppCuBlas);
+                return Directory.Exists(path) ? path : null;
+            }
+
+            if (!Configuration.IsRunningOnWindows)
+            {
+                return null;
+            }
+
+            try
+            {
+                if (whisperChoice == WhisperChoice.OpenAi)
+                {
+                    var location = Configuration.Settings.Tools.WhisperLocation;
+                    if (!string.IsNullOrEmpty(location))
+                    {
+                        if (location.EndsWith("whisper.exe", StringComparison.InvariantCultureIgnoreCase) && File.Exists(location))
+                        {
+                            return Path.GetDirectoryName(location);
+                        }
+
+                        if (Directory.Exists(location) && File.Exists(Path.Combine(location, "whisper.exe")))
+                        {
+                            return location;
+                        }
+                    }
+                }
+
+                if (whisperChoice == WhisperChoice.CTranslate2)
+                {
+                    var location = Configuration.Settings.Tools.WhisperCtranslate2Location;
+                    if (!string.IsNullOrEmpty(location))
+                    {
+                        if (location.EndsWith("whisper-ctranslate2.exe", StringComparison.InvariantCultureIgnoreCase) && File.Exists(location))
+                        {
+                            return Path.GetDirectoryName(location);
+                        }
+
+                        if (Directory.Exists(location) && File.Exists(Path.Combine(location, "whisper-ctranslate2.exe")))
+                        {
+                            return location;
+                        }
+                    }
+                }
+
+                if (whisperChoice  == WhisperChoice.PurfviewFasterWhisperXxl)
+                {
+                    var location = Configuration.Settings.Tools.WhisperCtranslate2Location;
+                    if (!string.IsNullOrEmpty(location))
+                    {
+                        if (location.EndsWith(GetExecutableFileNameNoPath(whisperChoice), StringComparison.InvariantCultureIgnoreCase) && File.Exists(location))
+                        {
+                            return Path.GetDirectoryName(location);
+                        }
+
+                        if (Directory.Exists(location) && File.Exists(Path.Combine(location, GetExecutableFileNameNoPath(whisperChoice))))
+                        {
+                            return location;
+                        }
+                    }
+
+                    location = Path.Combine(Configuration.DataDirectory, "SpeechToText", "Purfview-Faster-Whisper-XXL");
+                    return Directory.Exists(location) ? location : null;
+                }
+
+                if (whisperChoice == WhisperChoice.Cpp)
+                {
+                    var path = Path.Combine(Configuration.DataDirectory, "SpeechToText", "Cpp");
+                    return Directory.Exists(path) ? path : null;
+                }
+
+                // (The CppCuBlas case is handled by the parameter test near the top of the method,
+                // which returns before this point on every platform.)
+
+                if (whisperChoice == WhisperChoice.WhisperX && !string.IsNullOrEmpty(Configuration.Settings.Tools.WhisperXLocation))
+                {
+                    if (Configuration.Settings.Tools.WhisperXLocation.EndsWith("whisperx.exe", StringComparison.InvariantCultureIgnoreCase) && File.Exists(Configuration.Settings.Tools.WhisperXLocation))
+                    {
+                        return Path.GetDirectoryName(Configuration.Settings.Tools.WhisperXLocation);
+                    }
+
+                    if (Directory.Exists(Configuration.Settings.Tools.WhisperXLocation) && File.Exists(Path.Combine(Configuration.Settings.Tools.WhisperXLocation, "whisperx.exe")))
+                    {
+                        return Configuration.Settings.Tools.WhisperXLocation;
+                    }
+                }
+
+                if (whisperChoice == WhisperChoice.WhisperX)
+                {
+                    var path = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                        "anaconda3", "envs", "whisperx", "Scripts", "whisperx.exe");
+                    if (File.Exists(path))
+                    {
+                        return path;
+                    }
+                }
+
+                if (whisperChoice == WhisperChoice.StableTs && !string.IsNullOrEmpty(Configuration.Settings.Tools.WhisperStableTsLocation))
+                {
+                    if (Configuration.Settings.Tools.WhisperStableTsLocation.EndsWith("stable-ts.exe", StringComparison.InvariantCultureIgnoreCase) && File.Exists(Configuration.Settings.Tools.WhisperStableTsLocation))
+                    {
+                        return Path.GetDirectoryName(Configuration.Settings.Tools.WhisperStableTsLocation);
+                    }
+
+                    if (Directory.Exists(Configuration.Settings.Tools.WhisperStableTsLocation) && File.Exists(Path.Combine(Configuration.Settings.Tools.WhisperStableTsLocation, "stable-ts.exe")))
+                    {
+                        return Configuration.Settings.Tools.WhisperStableTsLocation;
+                    }
+                }
+
+                if (whisperChoice == WhisperChoice.ConstMe)
+                {
+                    var path = Path.Combine(Configuration.DataDirectory, "SpeechToText", "Const-me");
+                    return Directory.Exists(path) ? path : null;
+                }
+
+                var pythonFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    "AppData",
+                    "Local",
+                    "Programs",
+                    "Python");
+                if (Directory.Exists(pythonFolder))
+                {
+                    foreach (var dir in Directory.GetDirectories(pythonFolder))
+                    {
+                        var dirName = Path.GetFileName(dir);
+                        if (dirName != null && dirName.StartsWith("Python3"))
+                        {
+                            if (whisperChoice == WhisperChoice.WhisperX)
+                            {
+                                var whisperXFullPath = Path.Combine(dir, "Scripts", "whisperx.exe");
+                                if (File.Exists(whisperXFullPath))
+                                {
+                                    return Path.Combine(dir, "Scripts");
+                                }
+
+                                return null;
+                            }
+
+                            if (whisperChoice == WhisperChoice.CTranslate2)
+                            {
+                                var whisperCTranslate2FullPath = Path.Combine(dir, "Scripts", "whisper-ctranslate2.exe");
+                                if (File.Exists(whisperCTranslate2FullPath))
+                                {
+                                    return Path.Combine(dir, "Scripts");
+                                }
+
+                                return null;
+                            }
+
+                            if (whisperChoice == WhisperChoice.StableTs)
+                            {
+                                var whisperCTranslate2FullPath = Path.Combine(dir, "Scripts", "stable-ts.exe");
+                                if (File.Exists(whisperCTranslate2FullPath))
+                                {
+                                    return Path.Combine(dir, "Scripts");
+                                }
+
+                                return null;
+                            }
+
+                            var whisperFullPath = Path.Combine(dir, "Scripts", "whisper.exe");
+                            if (File.Exists(whisperFullPath))
+                            {
+                                return Path.Combine(dir, "Scripts");
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                return null;
+            }
+
+            return null;
+        }
+
+        public static string GetExecutableFileName()
+        {
+            return GetExecutableFileName(Configuration.Settings.Tools.WhisperChoice);
+        }
+
+        public static string GetExecutableFileName(string whisperChoice)
+        {
+            var whisperFolder = GetWhisperFolder(whisperChoice);
+            if (string.IsNullOrEmpty(whisperFolder))
+            {
+                if (whisperChoice == WhisperChoice.Cpp || whisperChoice == WhisperChoice.CppCuBlas)
+                {
+                    return "whisper-cli.exe";
+                }
+
+                if (whisperChoice == WhisperChoice.CTranslate2)
+                {
+                    return "whisper-ctranslate2";
+                }
+
+                if (whisperChoice == WhisperChoice.PurfviewFasterWhisperXxl)
+                {
+                    return "faster-whisper-xxl.exe";
+                }
+
+                if (whisperChoice == WhisperChoice.WhisperX)
+                {
+                    return "whisperx";
+                }
+
+                if (whisperChoice == WhisperChoice.ConstMe)
+                {
+                    return "main";
+                }
+
+                if (whisperChoice == WhisperChoice.StableTs)
+                {
+                    return "stable-ts";
+                }
+
+                return "whisper";
+            }
+
+            return GetExecutableFileNameNoPath(whisperChoice);
+        }
+
+        private static string GetExecutableFileNameNoPath(string whisperChoice)
+        {
+            if (Configuration.IsRunningOnWindows)
+            {
+                if (whisperChoice == WhisperChoice.Cpp || whisperChoice == WhisperChoice.CppCuBlas)
+                {
+                    return "whisper-cli.exe";
+                }
+
+                if (whisperChoice == WhisperChoice.WhisperX)
+                {
+                    return "whisperx.exe";
+                }
+
+                if (whisperChoice == WhisperChoice.CTranslate2)
+                {
+                    return "whisper-ctranslate2.exe";
+                }
+
+                if (whisperChoice == WhisperChoice.PurfviewFasterWhisperXxl)
+                {
+                    return "faster-whisper-xxl.exe";
+                }
+
+                if (whisperChoice == WhisperChoice.StableTs)
+                {
+                    return "stable-ts.exe";
+                }
+
+                if (whisperChoice == WhisperChoice.ConstMe)
+                {
+                    return "main.exe";
+                }
+
+                return "whisper.exe";
+            }
+
+            // "&&" binds tighter than "||", so the saved-engine clause was evaluated on its own:
+            // on Windows, with "CPP cuBLAS" saved, GetExecutableFileNameNoPath(CTranslate2) - and
+            // every other engine - returned "main" instead of its own executable.
+            if (Configuration.IsRunningOnLinux && (whisperChoice == WhisperChoice.Cpp || whisperChoice == WhisperChoice.CppCuBlas))
+            {
+                return "main";
+            }
+
+            if (Configuration.IsRunningOnLinux && whisperChoice == WhisperChoice.WhisperX)
+            {
+                return "whisperx";
+            }
+
+            if (whisperChoice == WhisperChoice.CTranslate2)
+            {
+                return "whisper-ctranslate2";
+            }
+
+            if (whisperChoice == WhisperChoice.StableTs)
+            {
+                return "stable-ts";
+            }
+
+            return "whisper";
+        }
+
+        public static string? GetWhisperPathAndFileName()
+        {
+            return GetWhisperPathAndFileName(Configuration.Settings.Tools.WhisperChoice);
+        }
+
+        /// <summary>
+        /// Get installed path
+        /// </summary>
+        public static string? GetWhisperPathAndFileName(string whisperChoice)
+        {
+            var fileNameOnly = GetExecutableFileName(whisperChoice);
+            var whisperFolder = GetWhisperFolder(whisperChoice);
+            if (string.IsNullOrEmpty(whisperFolder))
+            {
+                return fileNameOnly;
+            }
+
+            if (Configuration.IsRunningOnWindows)
+            {
+                if (whisperChoice == WhisperChoice.Cpp || whisperChoice == WhisperChoice.CppCuBlas)
+                {
+                    var f = Path.Combine(whisperFolder, fileNameOnly);
+                    if (File.Exists(f))
+                    {
+                        return f;
+                    }
+                }
+                else if (whisperChoice == WhisperChoice.WhisperX)
+                {
+                    var f = GetWhisperFolder(whisperChoice);
+                    if (File.Exists(f))
+                    {
+                        return f;
+                    }
+
+                    f = Path.Combine(whisperFolder, fileNameOnly);
+                    if (File.Exists(f))
+                    {
+                        return f;
+                    }
+                }
+                else if (whisperChoice == WhisperChoice.CTranslate2)
+                {
+                    var f = Path.Combine(whisperFolder, fileNameOnly);
+                    if (File.Exists(f))
+                    {
+                        return f;
+                    }
+                }
+                else if (whisperChoice == WhisperChoice.PurfviewFasterWhisperXxl)
+                {
+                    var f = Path.Combine(whisperFolder, fileNameOnly);
+                    if (File.Exists(f))
+                    {
+                        return f;
+                    }
+                }
+                else if (whisperChoice == WhisperChoice.StableTs)
+                {
+                    var f = Path.Combine(whisperFolder, fileNameOnly);
+                    if (File.Exists(f))
+                    {
+                        return f;
+                    }
+                }
+                else if (whisperChoice == WhisperChoice.ConstMe)
+                {
+                    var f = Path.Combine(whisperFolder, fileNameOnly);
+                    if (File.Exists(f))
+                    {
+                        return f;
+                    }
+
+                    return null;
+                }
+                else
+                {
+                    var f = Path.Combine(whisperFolder, fileNameOnly);
+                    if (File.Exists(f))
+                    {
+                        return f;
+                    }
+                }
+            }
+
+            return fileNameOnly;
+        }
+
+        public static string GetWhisperTranslateParameter()
+        {
+            return Configuration.Settings.Tools.WhisperChoice == WhisperChoice.Cpp ||
+                   Configuration.Settings.Tools.WhisperChoice == WhisperChoice.CppCuBlas ||
+                   Configuration.Settings.Tools.WhisperChoice == WhisperChoice.ConstMe
+                ? "--translate "
+                : "--task translate ";
+        }
+    }
+}

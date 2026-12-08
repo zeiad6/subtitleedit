@@ -1,0 +1,11 @@
+﻿using Nikse.SubtitleEdit.Core.Common;
+
+namespace Nikse.SubtitleEdit.UiLogic.Translate
+{
+    public class CopyPasteBlock
+    {
+        public string TargetText { get; set; } = string.Empty;
+        public List<Paragraph> Paragraphs { get; set; } = new();
+        public List<Formatting> Formattings { get; set; } = new();
+    }
+}

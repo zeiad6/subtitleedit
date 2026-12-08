@@ -1,0 +1,91 @@
+# Model Licences
+
+The application itself does not contain any model weights. Every model is downloaded at the user's
+request, from Hugging Face or a user-supplied server, into the user's own data folder. The terms
+below are the terms the user accepts when downloading.
+
+Licence values were read from the Hugging Face API (`cardData.license`) on **2026-12-07**, for the
+exact repositories the code points at. They are recorded here because a model's licence is a
+product decision, not a detail: several strong Arabic-capable models are **non-commercial**, and a
+commercial release must not make one of those the default.
+
+## 1. Arabic-relevant models referenced by this code base
+
+### Speech to text (local)
+
+| Model / repo used | Licence | Commercial use | Arabic |
+|---|---|---|---|
+| `cstr/cohere-transcribe-arabic-07-2026-GGUF` | Apache-2.0 | yes | Arabic-specific checkpoint, the strongest licence-clean local option for Arabic |
+| `cstr/cohere-transcribe-03-2026-GGUF` | Apache-2.0 | yes | multilingual |
+| `cstr/qwen3-asr-1.7b-GGUF`, `cstr/qwen3-asr-0.6b-GGUF` | Apache-2.0 | yes | multilingual |
+| `ggerganov/whisper.cpp` (ggml models) | MIT (repo) | yes | the runtime is MIT; weights derive from OpenAI Whisper, `large-v3` Apache-2.0, `large-v3-turbo` MIT |
+| `openai/whisper-large-v3` | Apache-2.0 | yes | strong Arabic, large download |
+| `openai/whisper-large-v3-turbo` | MIT | yes | faster, slightly weaker on Arabic |
+| `cstr/canary-1b-v2-GGUF` | Apache-2.0 (base NVIDIA Canary) | yes | European languages focus, weak Arabic |
+| `Aratako/anime-whisper-ggml` | see card | check | Japanese/anime only |
+
+### Machine translation
+
+| Model / repo used | Licence | Commercial use | Notes |
+|---|---|---|---|
+| `cstr/madlad400-3b-mt-GGUF` (base `google/madlad-400`) | Apache-2.0 | yes | 400+ languages, Arabic included; ~2 GB at Q4_K |
+| `IndexTeam/Index-Translate-2B-GGUF` | Apache-2.0 | yes | small, fast; Arabic quality unmeasured here |
+| `facebook/m2m100_418M` | MIT | yes | small baseline, 100 languages |
+| `Helsinki-NLP/opus-mt-ar-en` | Apache-2.0 | yes | one direction per model; useful as a reference baseline |
+| `facebook/nllb-200-distilled-600M` (and the NLLB API/serve engines) | **CC-BY-NC-4.0** | **no** | strong Arabic, but **non-commercial only** |
+| `CohereLabs/aya-expanse-8b` (via `bartowski/aya-expanse-8b-GGUF`) | **CC-BY-NC-4.0**, gated | **no** | gated: user must accept terms on Hugging Face |
+| `bartowski/google_gemma-3-*` / `google/gemma-4-*` GGUF | **Gemma Terms of Use** (not an OSI licence), gated | permitted under Google's terms, with use restrictions | redistribution of weights is restricted; keep as user-downloaded only |
+| `Meta-Llama-3.1-8B-Instruct` (GGUF) | Llama 3.1 Community Licence | permitted with conditions (naming, 700 M MAU clause) | not OSI |
+| `Qwen/Qwen3-*`, `Qwen3.5-*` (GGUF) | Apache-2.0 | yes | general instruct models used for translation and AI review |
+| `utter-project/EuroLLM-22B-Instruct-2512` (GGUF) | see card | check | European languages; Arabic not a target |
+| `microsoft/Phi-4-mini-instruct` (GGUF) | MIT | yes | small instruct model |
+
+### Text to speech
+
+| Model repo | Licence | Commercial use |
+|---|---|---|
+| `cstr/confucius4-tts-GGUF` | Apache-2.0 | yes |
+| `cstr/chatterbox-GGUF`, `cstr/chatterbox-turbo-GGUF` | see card (Chatterbox is MIT upstream) | yes |
+| `cstr/qwen3-tts-*` | Apache-2.0 | yes |
+| `cstr/omnivoice-tts-GGUF` | **not declared** | **check before use** |
+| `bosonai/higgs-tts-3-4b` | see `LICENSE` in repo | check |
+| `BreezeBlue/Breeze-TTS-2` | see `LICENSE` in repo | check |
+| Piper voices | per-voice (most are CC-BY or public domain, some research-only) | check per voice |
+
+## 2. How the code handles this
+
+`src/libuilogic/Models/ModelManifestEntry.cs` carries an `IsNonCommercial` flag derived from the
+licence string (`NC`, `non-commercial`, `cc-by-nc`, …). `ModelManifest` rejects duplicate ids and
+invalid hashes; `ModelStore` verifies the SHA-256 before the file becomes usable.
+
+What is **not** done yet:
+
+- the flag is not shown in the download UI,
+- a non-commercial model is not blocked when the build is commercial,
+- no per-engine `models.json` manifests are published yet.
+
+These are tracked in `AUDIT/IMPLEMENTATION_PLAN.md` §3.2. Until they land, the licence of a model is
+visible on its Hugging Face page and nowhere else, which is exactly the gap the flag exists to close.
+
+## 3. Recommended default set for a commercial, Arabic-first build
+
+Chosen only on licence and availability — **not** on measured quality, because no model could be run
+on this host (see `AUDIT/PERFORMANCE_BASELINE.md`):
+
+| Job | Model | Why |
+|---|---|---|
+| Arabic STT | `cohere-transcribe-arabic` (Apache-2.0) or `whisper-large-v3` (Apache-2.0) | licence-clean and published Arabic support |
+| Arabic MT (small) | `madlad400-3b-mt` Q4_K (Apache-2.0) | 400+ languages, fits in ~2 GB RAM |
+| Arabic MT (larger / better prose) | `Qwen3-8B` instruct or `Index-Translate-9B` (Apache-2.0) | licence-clean instruct models, need 6–8 GB RAM |
+| Arabic TTS | `qwen3-tts` or `chatterbox` (Apache-2.0/MIT) | licence-clean |
+
+**Explicitly not defaults:** NLLB-200 and Aya Expanse. Both are non-commercial, and NLLB is the one
+most likely to be picked for Arabic because it is well known — which is precisely why the flag and
+this note exist.
+
+## 4. What this repository does not do
+
+- It does not redistribute weights.
+- It does not convert a model's licence into MIT by wrapping it.
+- It makes no quality claim about any model, Arabic or otherwise. The benchmark that would justify a
+  claim is specified in `AUDIT/IMPLEMENTATION_PLAN.md` §3.1 and has not been run.
