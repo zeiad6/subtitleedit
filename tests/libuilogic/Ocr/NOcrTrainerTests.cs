@@ -1,4 +1,4 @@
-using Nikse.SubtitleEdit.UiLogic.Ocr;
+﻿using Nikse.SubtitleEdit.UiLogic.Ocr;
 using SkiaSharp;
 using System.Text;
 
@@ -41,14 +41,16 @@ public class NOcrTrainerTests
         using var bmp = NOcrTrainer.RenderCharacterImage(text, TestFontName, FontSize, false, italic);
         Assert.NotNull(bmp);
         var parent = new NikseBitmap2(bmp!);
-        parent.MakeTwoColor(200);
+        parent.MakeTwoColor(OcrTwoColorThreshold.Get(parent));
         parent.CropTop(0, new SKColor(0, 0, 0, 0));
         // Word spaces the way the app decides them (NOcrOcrEngine / OcrViewModel): split with
         // every gap reported, then let NOcrSpaceDetector drop the gaps that are only between
         // letters. A fixed "pixels are space" reads a narrow "1" against the next digit as a
         // space ("1 23"), which the detector also cleans up inside numbers.
+        var lineHeightTracker = new OcrLineHeightTracker();
         var letters = NikseBitmapImageSplitter2.SplitBitmapToLettersNew(
-            parent, NOcrSpaceDetector.SplitPixelsAreSpace, false, false, 25, false);
+            parent, NOcrSpaceDetector.SplitPixelsAreSpace, rightToLeft: false, topToBottom: true,
+            lineHeightTracker.GetMinLineHeight(), autoHeight: true, lineHeightTracker.GetAverageLineHeight());
         letters = new NOcrSpaceDetector().RemoveFalseSpaces(letters, out var pixelsAreSpace);
 
         var matches = new List<NOcrChar>();
@@ -273,7 +275,7 @@ public class NOcrTrainerTests
         using var bmp = NOcrTrainer.RenderCharacterImage(text, TestFontName, fontSize, false, false);
         Assert.NotNull(bmp);
         var parent = new NikseBitmap2(bmp!);
-        parent.MakeTwoColor(200);
+        parent.MakeTwoColor(OcrTwoColorThreshold.Get(parent));
         parent.CropTop(0, new SKColor(0, 0, 0, 0));
         var letters = NikseBitmapImageSplitter2.SplitBitmapToLettersNew(parent, PixelsAreSpace * 2, false, false, 25, false);
         var sb = new StringBuilder();

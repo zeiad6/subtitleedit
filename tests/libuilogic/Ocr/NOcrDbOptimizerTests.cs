@@ -1,4 +1,4 @@
-using Nikse.SubtitleEdit.UiLogic.Ocr;
+﻿using Nikse.SubtitleEdit.UiLogic.Ocr;
 using SkiaSharp;
 using System.Text;
 
@@ -41,13 +41,15 @@ public class NOcrDbOptimizerTests
         using var bmp = NOcrTrainer.RenderCharacterImage(text, TestFontName, FontSize, false, false);
         Assert.NotNull(bmp);
         var parent = new NikseBitmap2(bmp!);
-        parent.MakeTwoColor(200);
+        parent.MakeTwoColor(OcrTwoColorThreshold.Get(parent));
         parent.CropTop(0, new SKColor(0, 0, 0, 0));
         // Word spaces as the app decides them (NOcrOcrEngine): split with every gap reported,
         // then NOcrSpaceDetector drops the gaps that are only between letters. The fixed
         // 12-pixel value read the narrow "1" against the next digit as a space ("1 23").
+        var lineHeightTracker = new OcrLineHeightTracker();
         var letters = NikseBitmapImageSplitter2.SplitBitmapToLettersNew(
-            parent, NOcrSpaceDetector.SplitPixelsAreSpace, false, false, 25, false);
+            parent, NOcrSpaceDetector.SplitPixelsAreSpace, rightToLeft: false, topToBottom: true,
+            lineHeightTracker.GetMinLineHeight(), autoHeight: true, lineHeightTracker.GetAverageLineHeight());
         letters = new NOcrSpaceDetector().RemoveFalseSpaces(letters, out var pixelsAreSpace);
 
         var matches = new List<NOcrChar>();
