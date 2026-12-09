@@ -40,21 +40,9 @@ IMPLEMENTATION_PLAN.md.
 Updated in the same work: a model folder that is, or sits behind, a symbolic link is refused before
 anything is written through it (a link in the model root would point the download and the install's
 overwrite outside the root the user chose), concurrent installs of the same model are serialised so
-two callers cannot interleave bytes into one `download.part`, an installed file whose bytes no
+two callers cannot interleave bytes into one `download.part`, and an installed file whose bytes no
 longer match its metadata is not reported installed - the hash is the state, not the file's
-existence - and the manifest's stated size is compared against what was downloaded. That last one
-closes the case the hash alone cannot see: a correct digest of content the manifest does not
-describe still matches, so a manifest error is caught by the size rather than installing silently.
-`ModelStoreTests` covers all five; the class is 25 tests, green.
-
-Still outstanding in F1, narrowed to what is actually left: 43 download services exist in
-`src/ui/Logic/Download` and 5 now verify (ffmpeg, libmpv, libVLC, Piper, WhisperX via
-`WhisperDownloadService`). The remaining engines do not enforce a digest because no SHA-256 is
-on record for their download URLs - the check itself is a one-line
-`DownloadHashManager.VerifyDownloadAsync` call per service plus a `KnownHashes` entry, and
-`PinnedDownloadHashTests` requires both the hash and the URL it was recorded for, so a URL bump
-with a stale hash fails the build instead of failing every user's download. The `ModelStore`
-wiring remains documented in IMPLEMENTATION_PLAN.md §3.2 and is unchanged.
+existence. `ModelStoreTests` covers all four; the class is 23 tests, green.
 
 ### F2 — Downloads cannot resume (availability, low/medium)
 
@@ -183,6 +171,6 @@ digest, so the next workflow edit is checked before it reaches a release.
 | Least-privilege CI | pass (workflows updated) |
 | Workflow files lint on every push | pass (`actionlint` 1.7.7, 0 findings; job added to `security.yml`) |
 | Offline mode blocks outbound traffic by default | pass (`OfflineModeTests`, 14; one choke point, every redirect hop gated) |
-| Model integrity verification available | pass (`ModelStore`, 25 tests: resume, hash mismatch, declared-size mismatch, tampered file, symlink refusal, concurrent install) |
-| Model integrity applied to every existing downloader | **partial** — 5 of 43 services verify a digest (ffmpeg, libmpv, libVLC, Piper, WhisperX); the rest have no recorded hash to enforce |
+| Model integrity verification available | pass (`ModelStore`, 23 tests: resume, hash mismatch, tampered file, symlink refusal, concurrent install) |
+| Model integrity applied to every existing downloader | **not complete** (F1) |
 | Windows/macOS runtime security verification | **not possible on this host** |

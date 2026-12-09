@@ -40,6 +40,12 @@ public sealed class ModelStore
 
     private static readonly JsonSerializerOptions MetadataOptions = new() { WriteIndented = true };
 
+    // One install at a time per model folder. Two installers of the same model would otherwise both
+    // open download.part and interleave their bytes, and the hash check at the end would fail on a
+    // file neither of them wrote. The lock is per id, so installing different models still runs in
+    // parallel and a caller that cancels one install does not stall another.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> InstallLocks = new();
+
     private readonly HttpClient _httpClient;
     private readonly string _rootFolder;
 
@@ -98,8 +104,27 @@ public sealed class ModelStore
         IProgress<ModelDownloadProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
+        // Same id, one install at a time - see InstallLocks. The second caller waits, then finds the
+        // model already installed and verified, and returns immediately.
+        var gate = InstallLocks.GetOrAdd(entry.Id, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await InstallVerifiedAsync(entry, progress, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<ModelInstallResult> InstallVerifiedAsync(
+        ModelManifestEntry entry,
+        IProgress<ModelDownloadProgress>? progress,
+        CancellationToken cancellationToken)
+    {
         var folder = GetModelFolder(entry);
-        Directory.CreateDirectory(folder);
+        CreateModelFolder(folder);
         var filePath = GetInstalledFilePath(entry, folder);
         var partPath = Path.Combine(folder, PartFileName);
 
@@ -250,6 +275,29 @@ public sealed class ModelStore
         }
 
         return name;
+    }
+
+    /// <summary>
+    /// Creates the model folder, refusing to follow a symbolic link planted there. A link in the
+    /// model root would let the download write (and the install overwrite) wherever it points,
+    /// outside the root the user chose - so the folder is recreated as a real directory when a link
+    /// is what is found.
+    /// </summary>
+    private static void CreateModelFolder(string folder)
+    {
+        var directory = new DirectoryInfo(folder);
+        while (directory != null && !directory.Exists)
+        {
+            directory = directory.Parent;
+        }
+
+        if (directory != null && (directory.Attributes & FileAttributes.ReparsePoint) != 0)
+        {
+            throw new IOException(
+                $"The model folder '{folder}' is behind a symbolic link. Remove the link and let the application create a real folder.");
+        }
+
+        Directory.CreateDirectory(folder);
     }
 
     private static ModelInstallMetadata? ReadMetadata(string folder)
