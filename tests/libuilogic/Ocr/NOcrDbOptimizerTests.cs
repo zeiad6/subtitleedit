@@ -43,14 +43,24 @@ public class NOcrDbOptimizerTests
         var parent = new NikseBitmap2(bmp!);
         parent.MakeTwoColor(200);
         parent.CropTop(0, new SKColor(0, 0, 0, 0));
-        var letters = NikseBitmapImageSplitter2.SplitBitmapToLettersNew(parent, 12, false, false, 25, false);
-        var sb = new StringBuilder();
+        // Word spaces as the app decides them (NOcrOcrEngine): split with every gap reported,
+        // then NOcrSpaceDetector drops the gaps that are only between letters. The fixed
+        // 12-pixel value read the narrow "1" against the next digit as a space ("1 23").
+        var letters = NikseBitmapImageSplitter2.SplitBitmapToLettersNew(
+            parent, NOcrSpaceDetector.SplitPixelsAreSpace, false, false, 25, false);
+        letters = new NOcrSpaceDetector().RemoveFalseSpaces(letters, out var pixelsAreSpace);
+
+        var matches = new List<NOcrChar>();
         for (var i = 0; i < letters.Count; i++)
         {
             var item = letters[i];
             if (item.NikseBitmap == null)
             {
-                sb.Append(item.SpecialCharacter);
+                if (item.SpecialCharacter != null)
+                {
+                    matches.Add(new NOcrChar { Text = item.SpecialCharacter, ImageSplitterItem = item });
+                }
+
                 continue;
             }
 
@@ -60,10 +70,17 @@ public class NOcrDbOptimizerTests
                 i += match.ExpandCount - 1;
             }
 
-            sb.Append(match?.Text ?? "*");
+            matches.Add(new NOcrChar
+            {
+                Text = match?.Text ?? "*",
+                ExpandCount = match?.ExpandCount ?? 0,
+                Italic = match?.Italic ?? false,
+                ImageSplitterItem = item,
+            });
         }
 
-        return sb.ToString().Trim();
+        NOcrSpaceDetector.RemoveFalseSpacesInNumbers(matches, pixelsAreSpace);
+        return string.Concat(matches.Select(m => m.Text)).Trim();
     }
 
     private static int LineCount(NOcrChar oc) => oc.LinesForeground.Count + oc.LinesBackground.Count;
@@ -104,7 +121,11 @@ public class NOcrDbOptimizerTests
             var nb = new NikseBitmap2(bmp!);
             nb.MakeTwoColor(200);
             nb.CropTop(0, new SKColor(0, 0, 0, 0));
-            var glyph = NikseBitmapImageSplitter2.SplitBitmapToLettersNew(nb, 10, false, false, 25, false)[2].NikseBitmap!;
+            // The splitter can put a leading line-break item and a space item before the glyph,
+            // so the target is the last item that carries a bitmap - all five render as one
+            // connected piece.
+            var glyph = NikseBitmapImageSplitter2.SplitBitmapToLettersNew(nb, 10, false, false, 25, false)
+                .Last(p => p.NikseBitmap != null).NikseBitmap!;
             foreach (var oc in db.OcrCharacters.Where(oc => oc.Text != text && !(oc.Text is "I" or "l" && text is "I" or "l")))
             {
                 Assert.False(NOcrDb.IsMatch(glyph, oc, 0), $"'{oc.Text}' matches '{text}' with no wrong points");
