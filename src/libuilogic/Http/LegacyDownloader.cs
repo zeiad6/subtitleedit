@@ -1,5 +1,6 @@
 ﻿using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
 using Nikse.SubtitleEdit.Core.Common;
 
 #pragma warning disable SYSLIB0014 // this downloader intentionally uses the legacy WebRequest/WebClient stack (Settings.General.UseLegacyDownloader fallback)
@@ -8,31 +9,48 @@ namespace Nikse.SubtitleEdit.UiLogic.Http
 {
     public class LegacyDownloader : IDownloader
     {
-        public Task DownloadAsync(string requestUri, Stream destination, IProgress<float>? progress = null, CancellationToken cancellationToken = default)
+        /// <summary>
+        /// Overall timeout for one request. The legacy stack asked for <see cref="Timeout.Infinite"/>,
+        /// so a peer that stopped answering held the download for as long as the process lived; the
+        /// value matches what <see cref="DownloaderFactory"/> gives the HttpClient downloaders.
+        /// </summary>
+        private static readonly int RequestTimeoutMs = (int)TimeSpan.FromMinutes(30).TotalMilliseconds;
+
+        /// <summary>
+        /// How many hops a redirect chain may take. WebRequest followed redirects on its own, which
+        /// meant a host the offline gate had never looked at could be reached through a Location
+        /// header; auto-redirect is off and each hop is checked instead.
+        /// </summary>
+        private const int MaxRedirects = 5;
+
+        public async Task DownloadAsync(string requestUri, Stream destination, IProgress<float>? progress = null, CancellationToken cancellationToken = default)
         {
             // WebRequest does not go through HttpClient, so the handler-level gate cannot see it.
             OfflineMode.ThrowIfBlocked(Uri.TryCreate(requestUri, UriKind.Absolute, out var uri) ? uri : null);
 
-            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls11 | SecurityProtocolType.Tls12;
+            var request = (HttpWebRequest)WebRequest.Create(requestUri);
+            request.Timeout = RequestTimeoutMs;
 
-            return Task.Factory.StartNew(delegate
+            // HttpWebRequest has no cancellation token, but it does have Abort.
+            using var registration = cancellationToken.Register(state => ((HttpWebRequest)state!).Abort(), request);
+
+            var response = await SendWithRedirectValidationAsync(request, cancellationToken).ConfigureAwait(false);
+            using var responseScope = response;
+            var responseStream = response.GetResponseStream();
+
+            const int bufferSize = 81920;
+            var tempFileName = Path.GetTempFileName();
+            try
             {
-                try
+                using (var fileStream = new FileStream(tempFileName, FileMode.OpenOrCreate, FileAccess.Write))
                 {
-                    const int bufferSize = 4096;
-                    var request = (HttpWebRequest)HttpWebRequest.Create(requestUri);
-                    request.Timeout = Timeout.Infinite;
-                    var response = (HttpWebResponse)request.GetResponse();
-                    var responseStream = response.GetResponseStream();
-                    var tempFileName = Path.GetTempFileName();
-                    var fileStream = new FileStream(tempFileName, FileMode.OpenOrCreate, FileAccess.Write);
                     var buff = new byte[bufferSize];
                     int bytesRead;
                     long totalBytesRead = 0;
-                    while ((bytesRead = responseStream.Read(buff, 0, bufferSize)) > 0 && !cancellationToken.IsCancellationRequested)
+                    while ((bytesRead = await responseStream.ReadAsync(buff, 0, bufferSize, cancellationToken).ConfigureAwait(false)) > 0
+                           && !cancellationToken.IsCancellationRequested)
                     {
-                        fileStream.Write(buff, 0, bytesRead);
-                        fileStream.Flush();
+                        await fileStream.WriteAsync(buff, 0, bytesRead, cancellationToken).ConfigureAwait(false);
 
                         totalBytesRead += bytesRead;
 
@@ -41,28 +59,89 @@ namespace Nikse.SubtitleEdit.UiLogic.Http
                             progress.Report(totalBytesRead / (float)response.ContentLength);
                         }
                     }
-                    fileStream.Close();
-                    responseStream.Close();
-
-                    var fs = new FileStream(tempFileName, FileMode.Open);
-                    CopyTo(fs, destination, 2048);
-                    fs.Close();
-
-                    try
-                    {
-                        File.Delete(tempFileName);
-                    }
-                    catch
-                    {
-                        // ignore
-                    }
                 }
-                catch (Exception exception)
+
+                using (var fs = new FileStream(tempFileName, FileMode.Open, FileAccess.Read))
                 {
-                    SeLogger.Error(exception, $"Error downloading {requestUri}");
-                    throw;
+                    await fs.CopyToAsync(destination, 81920, cancellationToken).ConfigureAwait(false);
                 }
-            }, cancellationToken);
+            }
+            finally
+            {
+                // The partial file must not outlive a cancelled or failed download.
+                try
+                {
+                    File.Delete(tempFileName);
+                }
+                catch
+                {
+                    // ignore
+                }
+            }
+        }
+
+        /// <summary>
+        /// Sends the request and follows redirects itself, so every hop is checked. WebRequest would
+        /// otherwise follow them inside the runtime: a host the offline gate never saw (a remote
+        /// redirect off a loopback server, an https URL answered with an http Location) would be
+        /// contacted without a single check.
+        /// </summary>
+        private static async Task<HttpWebResponse> SendWithRedirectValidationAsync(HttpWebRequest request, CancellationToken cancellationToken)
+        {
+            // The caller disposes the response that is finally returned.
+            var current = request;
+
+            for (var hop = 0; ; hop++)
+            {
+                if (hop >= MaxRedirects)
+                {
+                    throw new WebException($"Too many redirects ({MaxRedirects}) for {request.Address}");
+                }
+
+                current.AllowAutoRedirect = false;
+                OfflineMode.ThrowIfBlocked(current.Address);
+
+                HttpWebResponse response;
+                try
+                {
+                    response = (HttpWebResponse)await current.GetResponseAsync().ConfigureAwait(false);
+                }
+                catch (WebException webException) when (webException.Response is HttpWebResponse errorResponse)
+                {
+                    // With auto-redirect off a 3xx arrives as an exception on some runtimes; any
+                    // other error response (404, 500, a TLS failure) is not ours to swallow.
+                    var errorStatus = (int)errorResponse.StatusCode;
+                    if (errorStatus < 300 || errorStatus > 399)
+                    {
+                        throw;
+                    }
+
+                    response = errorResponse;
+                }
+
+                var status = (int)response.StatusCode;
+                var location = response.Headers[HttpResponseHeader.Location];
+                if (status < 300 || status > 399 || string.IsNullOrEmpty(location))
+                {
+                    return response;
+                }
+
+                using (response)
+                {
+                    if (!Uri.TryCreate(response.ResponseUri, location, out var next))
+                    {
+                        throw new WebException($"Malformed redirect Location \"{location}\" for {response.ResponseUri}");
+                    }
+
+                    RedirectPolicy.EnsureFollowable(response.ResponseUri, next);
+
+                    var nextRequest = (HttpWebRequest)WebRequest.Create(next);
+                    nextRequest.Method = current.Method;
+                    nextRequest.Timeout = current.Timeout;
+                    nextRequest.Proxy = current.Proxy;
+                    current = nextRequest;
+                }
+            }
         }
 
         private readonly HttpClient _httpClient;
@@ -82,29 +161,41 @@ namespace Nikse.SubtitleEdit.UiLogic.Http
 
         public Task<HttpResponseMessage> PostAsync(string uri, StringContent stringContent, CancellationToken cancellationToken = default)
         {
-            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls11 | SecurityProtocolType.Tls12;
+            // No TLS protocol pinning: the runtime negotiates the best mutually supported version,
+            // and assigning SecurityProtocolType globally changed the default for the whole process.
             return _httpClient.PostAsync(uri, stringContent, cancellationToken);
         }
 
         public async Task<string> GetStringAsync(string url)
         {
-            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls11 | SecurityProtocolType.Tls12;
-
-            var webClient = new WebClient { Proxy = GetProxy() };
-            foreach (var header in _httpClient.DefaultRequestHeaders)
-            {
-                foreach (var v in header.Value)
-                {
-                    webClient.Headers.Add(header.Key, v);
-                }
-            }
-
             if (_httpClient.BaseAddress != null)
             {
                 url = _httpClient.BaseAddress.AbsoluteUri.TrimEnd('/') + "/" + url.TrimStart('/');
             }
 
-            return await Task.Run(() => webClient.DownloadStringTaskAsync(new Uri(url))).ConfigureAwait(false);
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var absolute))
+            {
+                throw new UriFormatException($"\"{url}\" is not an absolute url.");
+            }
+
+            // WebClient follows redirects without a check, so the same validated loop is used here.
+            OfflineMode.ThrowIfBlocked(absolute);
+
+            var request = (HttpWebRequest)WebRequest.Create(absolute);
+            request.Timeout = RequestTimeoutMs;
+            request.Proxy = GetProxy();
+            foreach (var header in _httpClient.DefaultRequestHeaders)
+            {
+                foreach (var v in header.Value)
+                {
+                    request.Headers.Add(header.Key, v);
+                }
+            }
+
+            using var response = await SendWithRedirectValidationAsync(request, cancellationToken: CancellationToken.None).ConfigureAwait(false);
+            using var stream = response.GetResponseStream();
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            return await reader.ReadToEndAsync().ConfigureAwait(false);
         }
 
         public void Dispose()

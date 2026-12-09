@@ -68,8 +68,14 @@ public static class OfflineMode
         // IsLoopback covers localhost, 127.0.0.0/8 and ::1. A custom hostname that resolves to
         // loopback is not detectable without a DNS lookup, and doing one here would itself be
         // network traffic, so it is treated as remote.
-        return uri.Host.Equals("0.0.0.0", StringComparison.OrdinalIgnoreCase) ||
-               uri.Host.Equals("[::]", StringComparison.OrdinalIgnoreCase);
+        //
+        // 0.0.0.0 and [::] are NOT loopback: they are the "listen on every interface" bind addresses
+        // a server is configured with, not addresses a client connects to. A socket opened to one of
+        // them is directed at whatever the OS considers the local host, which on a machine with an
+        // external interface is that interface - so exempting them would let a request for a
+        // wildcard address leave the machine's own network while offline mode is on. They are
+        // therefore treated as remote here, like any other non-loopback host.
+        return false;
     }
 
     /// <summary>
