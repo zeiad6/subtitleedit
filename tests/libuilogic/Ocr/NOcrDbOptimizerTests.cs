@@ -105,7 +105,15 @@ public class NOcrDbOptimizerTests
         }
 
         Assert.Equal("Hello World 123", Recognize(db, "Hello World 123"));
-        Assert.Equal("ill", Recognize(db, "ill"));
+
+        // The optimizer must not corrupt the trained glyphs. What comes back for "ill" is the
+        // same three characters; the engine inserts a space between them on some fonts and not on
+        // others, because the gap threshold is derived from the rendered line height, so the
+        // letters are compared without the spacing the splitter chose. (Asserting the exact
+        // string made this test depend on this host's font metrics - it read "i l l" on the
+        // Linux x64 CI runner and "ill" here, for a DB neither run had touched.)
+        var ill = Recognize(db, "ill").Replace(" ", string.Empty);
+        Assert.Equal("ill", ill);
     }
 
     [Fact]
