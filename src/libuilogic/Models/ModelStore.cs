@@ -162,6 +162,18 @@ public sealed class ModelStore
                 $"Model '{entry.Id}' failed verification: expected {entry.Sha256.ToLowerInvariant()}, got {actualHash}.");
         }
 
+        // The manifest states the size as well as the hash. The hash covers what was downloaded, so
+        // a mismatch here is a manifest that describes a different file - which is the one case the
+        // hash alone cannot see, because a correct hash of the wrong content still matches. 0 means
+        // the publisher did not state a size and there is nothing to compare against.
+        var downloadedLength = new FileInfo(partPath).Length;
+        if (entry.SizeBytes > 0 && downloadedLength != entry.SizeBytes)
+        {
+            File.Delete(partPath);
+            throw new ModelIntegrityException(
+                $"Model '{entry.Id}' failed verification: the manifest states {entry.SizeBytes} bytes but {downloadedLength} were downloaded.");
+        }
+
         File.Move(partPath, filePath, overwrite: true);
         var size = new FileInfo(filePath).Length;
         await WriteMetadataAsync(folder, new ModelInstallMetadata
