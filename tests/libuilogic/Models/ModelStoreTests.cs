@@ -81,13 +81,17 @@ public class ModelStoreTests : IDisposable
 
     private static string Hash(byte[] content) => Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
 
-    private static ModelManifestEntry Entry(byte[] content, string id = "test-model", string? url = null) => new()
+    private static ModelManifestEntry Entry(
+        byte[] content,
+        string id = "test-model",
+        string? url = null,
+        long? sizeBytes = null) => new()
     {
         Id = id,
         DisplayName = "Test model",
         Url = url ?? "http://127.0.0.1:9/model.bin",
         Sha256 = Hash(content),
-        SizeBytes = content.Length,
+        SizeBytes = sizeBytes ?? content.Length,
         License = "MIT",
         Kind = ModelKind.Translation,
     };
@@ -378,6 +382,35 @@ public class ModelStoreTests : IDisposable
           ]
         }
         """;
+
+    [Fact]
+    public async Task ADeclaredSizeThatDoesNotMatchTheDownloadIsRefused()
+    {
+        // The manifest states the size as well as the hash. A download that lands on the right
+        // bytes still has to be the size the manifest said, or a truncated-but-hash-matching file
+        // (and a manifest that describes a different model) would install silently.
+        var content = Encoding.UTF8.GetBytes("model bytes");
+        var entry = Entry(content, sizeBytes: content.Length + 7);
+        var store = StoreAt(new RangeHandler(content));
+
+        var exception = await Assert.ThrowsAsync<ModelIntegrityException>(() => store.InstallAsync(entry));
+
+        Assert.Contains("bytes", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task AnUndeclaredSizeInstallsAnyway()
+    {
+        // 0 means the publisher did not state a size. There is nothing to compare against, and the
+        // hash is still the integrity gate, so the install must not be blocked by the absence.
+        var content = Encoding.UTF8.GetBytes("model bytes");
+        var store = StoreAt(new RangeHandler(content));
+
+        var result = await store.InstallAsync(Entry(content, sizeBytes: 0));
+
+        Assert.Equal(content.Length, result.SizeBytes);
+        Assert.True(await store.VerifyAsync(Entry(content, sizeBytes: 0)));
+    }
 
     [Fact]
     public async Task ConcurrentInstallsOfTheSameModelInstallItOnce()
