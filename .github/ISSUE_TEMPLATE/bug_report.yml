@@ -1,0 +1,91 @@
+name: Bug report
+description: Something is broken — a crash, a wrong result, a file that will not open.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before filing: make sure you are on the latest release and that the problem is not a
+        known limitation in the README. **Do not report security problems here** — see
+        [SECURITY.md](https://github.com/SubtitleEdit/subtitleedit/blob/main/SECURITY.md).
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown in Help → About, or in the title bar.
+      placeholder: "5.5.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows x64
+        - Windows ARM64
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux x64 (tarball)
+        - Linux ARM64 (tarball)
+        - Linux (Flatpak)
+        - Built from source
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Numbered steps, starting from a fresh launch.
+      placeholder: |
+        1. Open the attached .srt
+        2. Tools → ...
+        3. Observe
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: Include the exact error text. For a crash, attach the log from Help → Show error log.
+    validations:
+      required: true
+
+  - type: textarea
+    id: sample
+    attributes:
+      label: Sample file
+      description: |
+        The smallest file that shows the problem. Drag it into this box to attach it, or paste the
+        relevant lines. Without a sample a parser bug usually cannot be fixed.
+    validations:
+      required: false
+
+  - type: input
+    id: engine
+    attributes:
+      label: Speech-to-text / OCR / translation engine (if the bug involves one)
+      placeholder: "Whisper.cpp large-v3, Crisp ASR, NLLB, Tesseract ..."
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: This is not a security vulnerability (those go through SECURITY.md).
+          required: true

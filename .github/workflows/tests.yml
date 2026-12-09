@@ -1,0 +1,116 @@
+name: Tests
+
+# Runs the whole unit-test suite on pull requests and on pushes to main.
+#
+# Until this workflow existed nothing ran tests on GitHub: every other workflow here is
+# workflow_dispatch only, and the `dotnet test` steps in build-ui.yml / build-seconv.yml
+# are commented out. AppVeyor runs LibSETests and UITests on commits, but a broken
+# Polish.json still reached main, so the suite also needs to gate merges here.
+#
+# This covers the translation files as well - UITests contains LanguageJsonFilesTests and
+# SeLanguageJsonContextTests - which is why there is no separate language-file workflow.
+#
+# The suite is split over parallel jobs because UITests is nearly all of the run time and
+# cannot parallelize inside one process: every headless test shares one Avalonia dispatcher
+# thread and the static Se.Settings, so tests/xunit.runner.json turns parallelization off.
+# Separate processes have none of that shared state, so UITests is sharded by namespace
+# into three runs of about the same length (measured 10-20: 118 s in one process, 48 s as
+# three). The three filters partition the namespace - Features.Main, the rest of Features
+# except Features.Video, everything else plus Features.Video - so a new test lands in exactly
+# one shard without editing this file. Features.Video moved to ui-other on 11-19, when
+# ui-features had grown to 94 s of tests against 65 s (ui-main) and 49 s (ui-other).
+# The libs job builds the whole solution, so the app and benchmark projects still have to
+# compile; the UI jobs build only UITests and what it references.
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.name }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: libs
+            build: SubtitleEdit.sln
+            projects: tests/libse/LibSETests.csproj tests/libuilogic/LibUiLogicTests.csproj tests/seconv/SeConvTests.csproj
+            filter: ''
+          - name: ui-main
+            build: tests/UI/UITests.csproj
+            projects: tests/UI/UITests.csproj
+            filter: FullyQualifiedName~UITests.Features.Main.
+          - name: ui-features
+            build: tests/UI/UITests.csproj
+            projects: tests/UI/UITests.csproj
+            filter: FullyQualifiedName~UITests.Features.&FullyQualifiedName!~UITests.Features.Main.&FullyQualifiedName!~UITests.Features.Video
+          - name: ui-other
+            build: tests/UI/UITests.csproj
+            projects: tests/UI/UITests.csproj
+            filter: (FullyQualifiedName!~UITests.Features.)|(FullyQualifiedName~UITests.Features.Video)
+
+    env:
+      PROJECTS: ${{ matrix.projects }}
+      FILTER: ${{ matrix.filter }}
+
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore ${{ matrix.build }}
+
+      - name: Build
+        run: dotnet build ${{ matrix.build }} --no-restore
+
+      # Every project runs even when an earlier one fails, so one run reports all failures.
+      - name: Test
+        id: test
+        continue-on-error: true
+        run: |
+          status=0
+          for p in $PROJECTS; do
+            dotnet test "$p" --no-build --logger "trx;LogFileName=tests.trx" ${FILTER:+--filter "$FILTER"} || status=1
+          done
+          exit $status
+
+      # The headless UI suite has a contamination failure mode no in-test fix can cover:
+      # when a test crashes the shared Avalonia dispatcher thread, every later test that
+      # needs the headless session fails instantly in cleanup ("calling thread cannot
+      # access this object" from AvaloniaHeadlessPlatform.Initialize). A fresh process is
+      # the only recovery, so a failed run gets exactly one retry. A real regression fails
+      # both runs and still blocks the merge; a pass-on-retry stays visible as a warning
+      # annotation plus the first run's trx artifact.
+      - name: Retry tests once on failure
+        if: steps.test.outcome == 'failure'
+        run: |
+          echo "::warning title=Flaky test run::First test run failed; retrying once in a fresh process. Check the test-results artifact for the failure."
+          status=0
+          for p in $PROJECTS; do
+            dotnet test "$p" --no-build --logger "trx;LogFileName=tests-retry.trx" ${FILTER:+--filter "$FILTER"} || status=1
+          done
+          exit $status
+
+      # Uploaded whenever the first run failed - also on a green retry, so flakes can be
+      # diagnosed without re-running locally. Needs !cancelled(): without a status function
+      # the condition is implicitly ANDed with success(), so a failed retry step skipped the
+      # upload - exactly the run whose trx files were needed.
+      - name: Upload test results
+        if: ${{ !cancelled() && steps.test.outcome == 'failure' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: test-results-${{ matrix.name }}
+          path: '**/TestResults/*.trx'
+          if-no-files-found: ignore

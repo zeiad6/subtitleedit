@@ -1,0 +1,30 @@
+version: 2
+updates:
+  # NuGet: one entry for the solution root keeps every project on the same update train.
+  # Grouped so a routine patch sweep is one pull request, not forty.
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      nuget-patch:
+        applies-to: version-updates
+        update-types:
+          - patch
+    ignore:
+      # Avalonia, SkiaSharp and HarfBuzzSharp move together; a partial bump breaks the
+      # native asset pairing. Bump them deliberately, in one change.
+      - dependency-name: 'Avalonia*'
+      - dependency-name: 'SkiaSharp*'
+      - dependency-name: 'HarfBuzzSharp*'
+
+  # GitHub Actions: keeps the SHA pins current. Dependabot understands `uses: owner/repo@sha`
+  # and opens a PR that updates the SHA and the trailing `# vN` comment.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
