@@ -76,6 +76,24 @@ public class WhisperDownloadService : IWhisperDownloadService
     public async Task DownloadFile(string url, string destinationFileName, IProgress<float>? progress, CancellationToken cancellationToken)
     {
         await DownloadHelper.DownloadFileAsync(_httpClient, url, destinationFileName, progress, cancellationToken);
+        await DownloadHashManager.VerifyDownloadAsync(destinationFileName, GetHashKey(url), "Whisper", cancellationToken);
+    }
+
+    // Every WhisperX url, so the pinned-hash test can require a digest for each of them (the same
+    // guarantee FfmpegDownloadService.AllUrls gives for ffmpeg).
+    internal static string[] AllWhisperXUrls => [WindowsWhisperX, MacArmWhisperX, LinuxWhisperX];
+
+    // A URL with no known hash returns null, and VerifyDownloadAsync is then a no-op - so adding a
+    // new download url here only needs a KnownHashes entry to start being verified.
+    internal static string? GetHashKey(string url)
+    {
+        return url switch
+        {
+            WindowsWhisperX => DownloadHashManager.WhisperX.Windows,
+            MacArmWhisperX => DownloadHashManager.WhisperX.MacArm64,
+            LinuxWhisperX => DownloadHashManager.WhisperX.LinuxX64,
+            _ => null,
+        };
     }
 
     public async Task DownloadWhisperCpp(Stream stream, IProgress<float>? progress, CancellationToken cancellationToken)
