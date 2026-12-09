@@ -540,16 +540,15 @@ public static class ImageRenderer
             // Pre-calculate line widths (same logic as RenderTextToCanvas, including the RTL
             // segment order the 0.17em styled-segment padding depends on)
             var lineWidths = new float[lines.Count];
+            var lineInkLefts = new float[lines.Count];
+            var lineInkRights = new float[lines.Count];
             for (var li = 0; li < lines.Count; li++)
             {
                 var line = ip.IsRightToLeft ? lines[li].AsEnumerable().Reverse().ToList() : lines[li];
-                for (var j = 0; j < line.Count; j++)
-                {
-                    var seg = line[j];
-                    var font = fonts.Get(seg);
-                    lineWidths[li] += MeasureTextWithShaping(seg.Text, font);
-                    lineWidths[li] += GetStyledSegmentGap(line, j, font, ip.IsRightToLeft);
-                }
+                var lineInk = MeasureLineInk(line, fonts, ip.IsRightToLeft);
+                lineWidths[li] = lineInk.Advance;
+                lineInkLefts[li] = lineInk.InkLeft;
+                lineInkRights[li] = lineInk.InkRight;
             }
             var maxLineWidth = lineWidths.Length > 0 ? lineWidths.Max() : 0f;
 
@@ -559,7 +558,7 @@ public static class ImageRenderer
             {
                 var lineWidth = lineWidths[li];
                 var lineHeight = lineMetrics[li].Ascent + lineMetrics[li].Descent;
-                var textX = GetLineStartX(ip.ResolvedContentAlignment, padLeft + textLeftInBitmap, maxLineWidth, lineWidth);
+                var textX = GetLineStartX(ip.ResolvedContentAlignment, padLeft + textLeftInBitmap, maxLineWidth, lineWidths[li], lineInkLefts[li], lineInkRights[li]);
 
                 canvas.DrawRoundRect(
                     new SKRoundRect(new SKRect(textX - padLeft, currentY - padTop, textX + lineWidth + padRight, currentY + lineHeight + padBottom), radius, radius),
@@ -597,21 +596,21 @@ public static class ImageRenderer
         // Pre-calculate all line widths so alignment is relative to the widest line,
         // not the canvas width (which would push text far right or off-canvas).
         var lineWidths = new float[lines.Count];
+        var lineInkLefts = new float[lines.Count];
+        var lineInkRights = new float[lines.Count];
         for (var li = 0; li < lines.Count; li++)
         {
             // Measure in the SAME order the line is drawn in. Reversing for RTL changes which
             // segment is last, and the 0.17em styled-segment padding is only added to "not the
             // last one" - so an RTL line was measured with that padding on a different segment
             // than it was rendered with, shifting centered/right-aligned text and, through
-            // maxLineWidth, every other line of the same subtitle.
+            // maxLineWidth, every other line of the same subtitle. The line's ink, not its
+            // advance box, is what the alignment below puts on the shared edge.
             var line = ip.IsRightToLeft ? lines[li].AsEnumerable().Reverse().ToList() : lines[li];
-            for (var j = 0; j < line.Count; j++)
-            {
-                var seg = line[j];
-                var font = fonts.Get(seg);
-                lineWidths[li] += MeasureTextWithShaping(seg.Text, font);
-                lineWidths[li] += GetStyledSegmentGap(line, j, font, ip.IsRightToLeft);
-            }
+            var lineInk = MeasureLineInk(line, fonts, ip.IsRightToLeft);
+            lineWidths[li] = lineInk.Advance;
+            lineInkLefts[li] = lineInk.InkLeft;
+            lineInkRights[li] = lineInk.InkRight;
         }
         var maxLineWidth = lineWidths.Length > 0 ? lineWidths.Max() : 0f;
 
@@ -623,6 +622,8 @@ public static class ImageRenderer
             var segmentsToRender = ip.IsRightToLeft ? line.AsEnumerable().Reverse().ToList() : line;
 
             var lineWidth = lineWidths[lineIndex];
+            var lineInkLeft = lineInkLefts[lineIndex];
+            var lineInkRight = lineInkRights[lineIndex];
             var currentY = baselines[lineIndex];
             lineIndex++;
 
@@ -634,7 +635,7 @@ public static class ImageRenderer
             // always draws from x rightwards, so the RTL flag changes the segment order
             // but not which edge the lines share - and the box behind the text already
             // used the visual edge (issue #14696).
-            currentX = GetLineStartX(ip.ResolvedContentAlignment, textStartX, maxLineWidth, lineWidth);
+            currentX = GetLineStartX(ip.ResolvedContentAlignment, textStartX, maxLineWidth, lineWidth, lineInkLeft, lineInkRight);
 
             for (var i = 0; i < segmentsToRender.Count; i++)
             {
@@ -645,7 +646,7 @@ public static class ImageRenderer
                 // drawn on top covers the inner half, so the visible outline matches the
                 // requested width. Stroking through the glyph rasterizer instead loses thin
                 // horizontal outline edges entirely (issue #12206).
-                var segmentWidth = MeasureTextWithShaping(segment.Text, currentFont);
+                var segmentWidth = MeasureTextWithShaping(segment.Text, currentFont).Width;
                 var gap = GetStyledSegmentGap(segmentsToRender, i, currentFont, ip.IsRightToLeft);
                 using var decorationPath = GetDecorationPath(segment, currentFont, currentX, textStartY + currentY, segmentWidth + gap);
                 using var textPath = outlineWidth > 0
@@ -761,21 +762,21 @@ public static class ImageRenderer
         }
 
         var lineWidths = new float[lines.Count];
+        var lineInkLefts = new float[lines.Count];
+        var lineInkRights = new float[lines.Count];
         for (var li = 0; li < lines.Count; li++)
         {
             // Measure in the SAME order the line is drawn in. Reversing for RTL changes which
             // segment is last, and the 0.17em styled-segment padding is only added to "not the
             // last one" - so an RTL line was measured with that padding on a different segment
             // than it was rendered with, shifting centered/right-aligned text and, through
-            // maxLineWidth, every other line of the same subtitle.
+            // maxLineWidth, every other line of the same subtitle. The line's ink, not its
+            // advance box, is what the alignment below puts on the shared edge.
             var line = ip.IsRightToLeft ? lines[li].AsEnumerable().Reverse().ToList() : lines[li];
-            for (var j = 0; j < line.Count; j++)
-            {
-                var seg = line[j];
-                var font = fonts.Get(seg);
-                lineWidths[li] += MeasureTextWithShaping(seg.Text, font);
-                lineWidths[li] += GetStyledSegmentGap(line, j, font, ip.IsRightToLeft);
-            }
+            var lineInk = MeasureLineInk(line, fonts, ip.IsRightToLeft);
+            lineWidths[li] = lineInk.Advance;
+            lineInkLefts[li] = lineInk.InkLeft;
+            lineInkRights[li] = lineInk.InkRight;
         }
 
         var maxLineWidth = lineWidths.Length > 0 ? lineWidths.Max() : 0f;
@@ -794,7 +795,7 @@ public static class ImageRenderer
             var lineWidth = lineWidths[li];
             var currentY = baselines[li];
 
-            var currentX = GetLineStartX(ip.ResolvedContentAlignment, textStartX, maxLineWidth, lineWidth);
+            var currentX = GetLineStartX(ip.ResolvedContentAlignment, textStartX, maxLineWidth, lineWidths[li], lineInkLefts[li], lineInkRights[li]);
 
             for (var i = 0; i < segmentsToRender.Count; i++)
             {
@@ -807,7 +808,7 @@ public static class ImageRenderer
                     combinedPath.AddPath(segmentPath);
                 }
 
-                var segmentWidth = MeasureTextWithShaping(segment.Text, font);
+                var segmentWidth = MeasureTextWithShaping(segment.Text, font).Width;
                 var gap = GetStyledSegmentGap(segmentsToRender, i, font, ip.IsRightToLeft);
                 var decoration = GetDecorationPath(segment, font, currentX, y, segmentWidth + gap);
                 if (decoration != null)
@@ -1209,17 +1210,26 @@ public static class ImageRenderer
     }
 
     /// <summary>
-    /// The x where a line starts so the lines of one subtitle share the chosen edge, relative
-    /// to the widest line. The edge is the visual one for every script: shaped text is drawn
-    /// from x rightwards whatever its direction (issue #14696).
+    /// The x where a line starts so the lines of one subtitle share the chosen edge. The edge is
+    /// the visual one for every script: shaped text is drawn from x rightwards whatever its
+    /// direction (issue #14696). The edge is the ink edge, not the advance box, so a line is placed
+    /// by its own ink: <paramref name="inkLeft"/> is where its ink starts relative to the pen and
+    /// <paramref name="inkRight"/> where it ends. Every line's ink then lands on the same edge as
+    /// the widest line's, instead of inheriting that line's side bearings (which is what left the
+    /// Arabic lines a few pixels apart at the edge the reader sees).
     /// </summary>
-    private static float GetLineStartX(ExportContentAlignment alignment, float textStartX, float maxLineWidth, float lineWidth)
+    private static float GetLineStartX(ExportContentAlignment alignment, float textStartX, float maxLineWidth, float lineWidth, float inkLeft = 0, float? inkRight = null)
     {
+        // A caller that has not measured ink gets the advance box: the behaviour before ink
+        // alignment. With ink measured, the line's own ink decides the edge instead.
+        var right = inkRight ?? lineWidth;
+        // A line drawn from pen x covers ink [x + inkLeft, x + right]. Solving for x puts the ink,
+        // rather than the advance box it sits in, on the edge the block of lines shares.
         return alignment switch
         {
-            ExportContentAlignment.Center => textStartX + (maxLineWidth - lineWidth) / 2,
-            ExportContentAlignment.Right => textStartX + maxLineWidth - lineWidth,
-            _ => textStartX,
+            ExportContentAlignment.Center => textStartX + maxLineWidth / 2 - (inkLeft + right) / 2,
+            ExportContentAlignment.Right => textStartX + maxLineWidth - right,
+            _ => textStartX - inkLeft,
         };
     }
 
@@ -1458,16 +1468,26 @@ public static class ImageRenderer
     }
 
     // Helper method to measure text with HarfBuzz shaping via SKShaper
-    private static float MeasureTextWithShaping(string text, SKFont font)
+    /// <summary>
+    /// A text run laid out for rendering: where it starts and ends relative to the pen.
+    /// <see cref="Width"/> is the advance width, or the visual right edge when a glyph
+    /// overhangs the advance. <see cref="InkLeft"/>/<see cref="InkRight"/> are the leftmost and
+    /// rightmost ink edges of the shaped glyphs: side bearings sit inside the advance, so the
+    /// ink of a line can sit a few pixels either side of the advance box it is laid out in.
+    /// </summary>
+    private readonly record struct ShapedRun(float Width, float InkLeft, float InkRight);
+
+    private static ShapedRun MeasureTextWithShaping(string text, SKFont font)
     {
         var advance = 0f;
-        var visualRight = 0f;
+        var visualLeft = float.MaxValue;
+        var visualRight = float.MinValue;
         ForEachFontRun(text, font, (runText, runFont) =>
         {
             using var shaper = new SKShaper(runFont.Typeface);
             var result = shaper.Shape(runText, runFont);
 
-            // The visual right edge (glyph overhang, e.g. italics) comes from the SHAPED glyphs.
+            // The visual edges (glyph overhang, e.g. italics) come from the SHAPED glyphs.
             // SKFont.MeasureText on the string measures the unshaped, isolated forms - for
             // Arabic that is up to 40% wider than what is drawn, so right/center aligned lines
             // ended at different edges (issue #14696).
@@ -1482,6 +1502,7 @@ public static class ImageRenderer
                 runFont.GetGlyphWidths(glyphs, out var glyphBounds);
                 for (var i = 0; i < glyphs.Length; i++)
                 {
+                    visualLeft = Math.Min(visualLeft, advance + result.Points[i].X + glyphBounds[i].Left);
                     visualRight = Math.Max(visualRight, advance + result.Points[i].X + glyphBounds[i].Right);
                 }
             }
@@ -1489,8 +1510,50 @@ public static class ImageRenderer
             advance += result.Width;
         });
 
+        if (visualLeft == float.MaxValue || visualRight == float.MinValue)
+        {
+            // No glyph was laid out (empty or whitespace-only text): there is no ink to align.
+            return new ShapedRun(advance, 0, Math.Max(advance, 0));
+        }
+
         // Use the maximum of advance width and visual right edge
-        return Math.Max(advance, visualRight);
+        return new ShapedRun(Math.Max(advance, visualRight), visualLeft, visualRight);
+    }
+
+    /// <summary>
+    /// A line of one subtitle laid out for drawing: the total advance the segments occupy, and
+    /// where that line's ink starts and ends relative to the pen the segments are drawn from.
+    /// Aligning a block of lines by <see cref="InkLeft"/>/<see cref="InkRight"/> rather than by the
+    /// advance box is what makes them share the edge the reader sees, because the advance of each
+    /// glyph carries its side bearings: a calligraphic Arabic "ر" sits well left of its pen and a
+    /// closing bracket well right of it, so two lines that start at the same pen can have ink
+    /// edges pixels apart. <see cref="Advance"/> stays the layout width the segments are laid out
+    /// with - the box behind them, the styled-segment gaps, the canvas size and maxLineWidth all
+    /// come from it, because that is the extent the segments actually occupy on the canvas.
+    /// </summary>
+    private readonly record struct LineInk(float Advance, float InkLeft, float InkRight);
+
+    private static LineInk MeasureLineInk(List<TextSegment> line, FontSet fonts, bool isRightToLeft)
+    {
+        var inkLeft = float.MaxValue;
+        var inkRight = float.MinValue;
+        var pen = 0f;
+        for (var j = 0; j < line.Count; j++)
+        {
+            var seg = line[j];
+            var font = fonts.Get(seg);
+            var shaped = MeasureTextWithShaping(seg.Text, font);
+            inkLeft = Math.Min(inkLeft, pen + shaped.InkLeft);
+            inkRight = Math.Max(inkRight, pen + shaped.InkRight);
+            pen += shaped.Width + GetStyledSegmentGap(line, j, font, isRightToLeft);
+        }
+
+        if (inkLeft == float.MaxValue)
+        {
+            return new LineInk(0, 0, 0);
+        }
+
+        return new LineInk(pen, inkLeft, inkRight);
     }
 
     // Helper method to draw shaped text using SKShaper
