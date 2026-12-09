@@ -3,7 +3,8 @@
 ## Supported versions
 
 Security fixes are applied to the current release line only. The version is in
-`src/ui/Logic/Se.cs` (`Version`) and appears in the release tag.
+`src/ui/Logic/Config/Se.cs` (`Version`) and appears in the release tag. This derivative has not yet
+published a release; the engineering branch and PR #1 are the current review targets.
 
 | Version | Supported |
 |---|---|
@@ -16,7 +17,7 @@ Security fixes are applied to the current release line only. The version is in
 **Do not open a public issue, pull request or discussion for a security problem.**
 
 Use GitHub's private reporting form:
-<https://github.com/SubtitleEdit/subtitleedit/security/advisories/new>
+<https://github.com/zeiad6/subtitleedit/security/advisories/new>
 
 The form gives you a private thread with the maintainers. If you cannot use it, email the
 address in the repository profile and ask for a private channel; do not include exploit
@@ -70,12 +71,16 @@ Subtitle files are untrusted input. The parsers in `src/libse` are the largest a
 ## Build and release integrity
 
 - Release binaries are built by the `Build and release UI` workflow from a tagged commit.
-- Every release ships `SHA256SUMS`, an SPDX SBOM, and — for non-prerelease builds — a Sigstore
-  build-provenance attestation (`gh attestation verify <file> --repo SubtitleEdit/subtitleedit`).
+- The release workflow is configured to ship `SHA256SUMS`, an SPDX SBOM, and — for non-prerelease
+  builds — a Sigstore build-provenance attestation (`gh attestation verify <file> --repo
+  zeiad6/subtitleedit`). No release has been published by this derivative yet, so these are workflow
+  capabilities awaiting end-to-end validation, not evidence about an existing release.
 - Workflow actions are pinned to commit SHAs and each workflow declares least-privilege
   `permissions:`.
-- Model files are verified against a SHA-256 manifest before they are used
-  (`src/libuilogic/Models/ModelStore.cs`).
+- Files installed through `ModelStore` are verified against a SHA-256 manifest before publication
+  (`src/libuilogic/Models/ModelStore.cs`). Legacy per-engine downloaders are not all wired to that
+  store; selected services enforce pinned hashes separately. Full coverage remains open in
+  `AUDIT/SECURITY_AUDIT.md`.
 
 If you find a release whose checksum or attestation does not match, treat it as compromised and
 report it privately.

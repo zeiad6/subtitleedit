@@ -13,8 +13,9 @@ This file records the changes made in this derivative. Upstream's own history li
 - **Offline mode**, on by default (`GeneralSettings.OfflineMode`). Every HTTP client created through
   `HttpClientFactoryWithProxy`, every DI-registered download/translate/update client, `LegacyDownloader`
   and `seconv`'s Ollama OCR engine now refuse a non-loopback request before the socket opens, with an
-  `OfflineModeException` naming the host. Loopback (`127.0.0.0/8`, `::1`, `localhost`, `0.0.0.0`)
-  stays reachable so local model servers keep working. UI toggle in **Options → Settings → General**.
+  `OfflineModeException` naming the host. Only actual loopback destinations (`127.0.0.0/8`, `::1`,
+  `localhost`) stay reachable so local model servers keep working; wildcard bind addresses such as
+  `0.0.0.0` and `[::]` are not exempt. UI toggle in **Options → Settings → General**.
 - **Model management layer** (`src/libuilogic/Models`): `ModelManifest` / `ModelManifestEntry`
   validation (id charset, path containment, mandatory 64-hex SHA-256, https-only with loopback
   exception, duplicate ids rejected, non-commercial licence flag) and `ModelStore` with resumable

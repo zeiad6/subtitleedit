@@ -17,7 +17,7 @@ use. Everything upstream still works; the additions are:
 |---|---|
 | **Arabic UI, complete** | 5,450 / 5,450 strings, placeholders aligned; a test fails the build if it drifts |
 | **Offline mode, on by default** | blocks every request that would leave the machine, except loopback, so local model servers keep working |
-| **Verified model downloads** | manifest validation + resumable, SHA-256-verified installs (`src/libuilogic/Models`) |
+| **Verified model-install layer** | manifest validation + resumable, SHA-256-verified installs (`src/libuilogic/Models`); selected legacy downloaders also enforce pinned hashes, with full wiring still open |
 | **Hardened CI** | least-privilege permissions, all actions pinned to commit SHAs, SBOM, `SHA256SUMS`, build-provenance attestation |
 | **Security workflows** | CodeQL (security-extended) on PRs and weekly; dependency review fails on high severity; Dependabot |
 | **Licensing** | `COPYRIGHT.md`, `THIRD-PARTY-NOTICES.md`, `MODEL-LICENSES.md` — including the non-commercial model flags |
@@ -30,7 +30,8 @@ baseline, platform compatibility, and an honest implementation plan.
 
 ## 🤖 AI, locally
 
-All AI features can run without a network:
+Local AI engines can run without a network; optional cloud engines require explicitly disabling offline
+mode:
 
 - **Speech to text** — whisper.cpp, faster-whisper, Crisp ASR (including an Arabic-specific
   Cohere-transcribe checkpoint), Qwen3-ASR, and more. 30 engine identifiers in total.
@@ -145,7 +146,7 @@ Requires the .NET 10 SDK. On Linux you also need `mpv`/`libmpv` and `ffmpeg` at 
 features; the published builds bundle them.
 
 ```bash
-git clone <this-repository>
+git clone https://github.com/zeiad6/subtitleedit.git
 cd subtitleedit
 
 dotnet restore SubtitleEdit.sln

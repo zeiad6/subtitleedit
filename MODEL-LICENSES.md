@@ -15,13 +15,13 @@ commercial release must not make one of those the default.
 
 | Model / repo used | Licence | Commercial use | Arabic |
 |---|---|---|---|
-| `cstr/cohere-transcribe-arabic-07-2026-GGUF` | Apache-2.0 | yes | Arabic-specific checkpoint, the strongest licence-clean local option for Arabic |
-| `cstr/cohere-transcribe-03-2026-GGUF` | Apache-2.0 | yes | multilingual |
-| `cstr/qwen3-asr-1.7b-GGUF`, `cstr/qwen3-asr-0.6b-GGUF` | Apache-2.0 | yes | multilingual |
+| `cstr/cohere-transcribe-arabic-07-2026-GGUF` | Apache-2.0 | yes | Arabic-specific checkpoint; accuracy and speed not measured here |
+| `cstr/cohere-transcribe-03-2026-GGUF` | Apache-2.0 | yes | multilingual; Arabic quality not measured here |
+| `cstr/qwen3-asr-1.7b-GGUF`, `cstr/qwen3-asr-0.6b-GGUF` | Apache-2.0 | yes | multilingual; Arabic quality not measured here |
 | `ggerganov/whisper.cpp` (ggml models) | MIT (repo) | yes | the runtime is MIT; weights derive from OpenAI Whisper, `large-v3` Apache-2.0, `large-v3-turbo` MIT |
-| `openai/whisper-large-v3` | Apache-2.0 | yes | strong Arabic, large download |
-| `openai/whisper-large-v3-turbo` | MIT | yes | faster, slightly weaker on Arabic |
-| `cstr/canary-1b-v2-GGUF` | Apache-2.0 (base NVIDIA Canary) | yes | European languages focus, weak Arabic |
+| `openai/whisper-large-v3` | Apache-2.0 | yes | multilingual, including Arabic; quality and large-download cost not measured here |
+| `openai/whisper-large-v3-turbo` | MIT | yes | multilingual; comparative Arabic accuracy and speed not measured here |
+| `cstr/canary-1b-v2-GGUF` | Apache-2.0 (base NVIDIA Canary) | yes | language coverage and Arabic quality not measured here |
 | `Aratako/anime-whisper-ggml` | see card | check | Japanese/anime only |
 
 ### Machine translation
@@ -67,17 +67,18 @@ What is **not** done yet:
 These are tracked in `AUDIT/IMPLEMENTATION_PLAN.md` §3.2. Until they land, the licence of a model is
 visible on its Hugging Face page and nowhere else, which is exactly the gap the flag exists to close.
 
-## 3. Recommended default set for a commercial, Arabic-first build
+## 3. Licence-clean candidates for a commercial, Arabic-first build
 
-Chosen only on licence and availability — **not** on measured quality, because no model could be run
-on this host (see `AUDIT/PERFORMANCE_BASELINE.md`):
+These are candidates for a future reproducible evaluation, selected only on licence and availability —
+**not** recommended as quality-based defaults, because no model could be run on this host (see
+`AUDIT/PERFORMANCE_BASELINE.md`):
 
 | Job | Model | Why |
 |---|---|---|
-| Arabic STT | `cohere-transcribe-arabic` (Apache-2.0) or `whisper-large-v3` (Apache-2.0) | licence-clean and published Arabic support |
-| Arabic MT (small) | `madlad400-3b-mt` Q4_K (Apache-2.0) | 400+ languages, fits in ~2 GB RAM |
-| Arabic MT (larger / better prose) | `Qwen3-8B` instruct or `Index-Translate-9B` (Apache-2.0) | licence-clean instruct models, need 6–8 GB RAM |
-| Arabic TTS | `qwen3-tts` or `chatterbox` (Apache-2.0/MIT) | licence-clean |
+| Arabic STT | `cohere-transcribe-arabic` (Apache-2.0) or `whisper-large-v3` (Apache-2.0) | licence-clean candidates with declared Arabic coverage; WER/CER/RTF unmeasured |
+| Arabic MT (small footprint candidate) | `madlad400-3b-mt` Q4_K (Apache-2.0) | declared multilingual coverage; memory use and Arabic quality require measurement |
+| Arabic MT (larger candidate) | `Qwen3-8B` instruct or `Index-Translate-9B` (Apache-2.0) | licence-clean instruct candidates; memory use and Arabic quality require measurement |
+| Arabic TTS | `qwen3-tts` or `chatterbox` (Apache-2.0/MIT) | licence-clean candidates; Arabic quality and latency unmeasured |
 
 **Explicitly not defaults:** NLLB-200 and Aya Expanse. Both are non-commercial, and NLLB is the one
 most likely to be picked for Arabic because it is well known — which is precisely why the flag and

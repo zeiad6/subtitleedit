@@ -92,7 +92,7 @@ drifting back to 98%.
 | Setting | `GeneralSettings.OfflineMode`, default **on** |
 | UI | Options → Settings → General → "Offline mode (block internet access)" |
 | Enforcement | `OfflineModeHttpClientHandler` wraps the single handler factory every `HttpClient` in the app and every DI-registered download/translate/update client uses; `LegacyDownloader` checks explicitly because WebRequest bypasses handlers; `seconv` Ollama OCR, `seconv` `--ocr-url` and the UI llama.cpp OCR client use the guarded handler; the embedded CrispEmbed client is guarded too even though it is loopback-only |
-| Loopback | exempt (127.0.0.0/8, ::1, localhost, 0.0.0.0) so local model servers keep working |
+| Loopback | exempt only for actual loopback destinations (127.0.0.0/8, ::1, localhost) so local model servers keep working; wildcard bind addresses `0.0.0.0` and `[::]` are not exempt |
 | Failure mode | `OfflineModeException` naming the host, not a silent timeout |
 | Tests | 12 in `tests/libuilogic/Http/OfflineModeTests.cs` |
 
