@@ -89,10 +89,10 @@ jobs:
       - name: Install flatpak
         timeout-minutes: 12
         run: |
-          apt_opts="-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
+          apt_opts=(-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
           for attempt in 1 2 3; do
-            if sudo timeout 180 apt-get update $apt_opts && \
-               sudo timeout 180 apt-get install -y $apt_opts flatpak; then
+            if sudo timeout 180 apt-get update "${apt_opts[@]}" && \
+               sudo timeout 180 apt-get install -y "${apt_opts[@]}" flatpak; then
               exit 0
             fi
             echo "::warning::apt stalled or failed (attempt $attempt/3)"
@@ -224,10 +224,10 @@ jobs:
       - name: Install flatpak
         timeout-minutes: 12
         run: |
-          apt_opts="-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
+          apt_opts=(-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
           for attempt in 1 2 3; do
-            if sudo timeout 180 apt-get update $apt_opts && \
-               sudo timeout 180 apt-get install -y $apt_opts flatpak; then
+            if sudo timeout 180 apt-get update "${apt_opts[@]}" && \
+               sudo timeout 180 apt-get install -y "${apt_opts[@]}" flatpak; then
               exit 0
             fi
             echo "::warning::apt stalled or failed (attempt $attempt/3)"
@@ -660,7 +660,7 @@ jobs:
           [ -f libmpv-temp/libmpv.2.dylib ] || {
             echo "ERROR: libmpv.2.dylib not extracted from IINA - did the bundle layout change?"; exit 1;
           }
-          echo "Extracted $(ls libmpv-temp | wc -l) dylibs ($(du -sh libmpv-temp | cut -f1))"
+          echo "Extracted $(find libmpv-temp -maxdepth 1 -type f | wc -l) dylibs ($(du -sh libmpv-temp | cut -f1))"
 
       # libvoikko for Finnish spell check: self-contained build of libvoikko 4.3.3 (no HFST,
       # links only libc++/libSystem, install name @rpath/libvoikko.1.dylib) plus the voikko-fi
@@ -696,10 +696,10 @@ jobs:
             security import certificate.p12 -k build.keychain -P "${{ secrets.MACOS_CERTIFICATE_PASSWORD }}" -T /usr/bin/codesign
             security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "${{ secrets.MACOS_CERTIFICATE_PASSWORD }}" build.keychain
             rm certificate.p12
-            echo "SIGNING_AVAILABLE=true" >> $GITHUB_ENV
+            echo "SIGNING_AVAILABLE=true" >> "$GITHUB_ENV"
           else
             echo "No signing certificates found, apps will be unsigned"
-            echo "SIGNING_AVAILABLE=false" >> $GITHUB_ENV
+            echo "SIGNING_AVAILABLE=false" >> "$GITHUB_ENV"
           fi
 
       - name: Publish macOS app (${{ matrix.arch }})
@@ -964,10 +964,10 @@ jobs:
         id: tag
         run: |
           if [ -n "${{ inputs.release_tag }}" ]; then
-            echo "tag=$(echo '${{ inputs.release_tag }}' | xargs)" >> $GITHUB_OUTPUT
+            echo "tag=$(echo '${{ inputs.release_tag }}' | xargs)" >> "$GITHUB_OUTPUT"
           else
             timestamp=$(date +"%Y%m%d-%H%M%S")
-            echo "tag=pre-release-${timestamp}" >> $GITHUB_OUTPUT
+            echo "tag=pre-release-${timestamp}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Download all artifacts
@@ -1017,7 +1017,7 @@ jobs:
 
       - name: Get current date
         id: date
-        run: echo "date=$(date +'%Y-%m-%d %H:%M:%S UTC')" >> $GITHUB_OUTPUT
+        run: echo "date=$(date +'%Y-%m-%d %H:%M:%S UTC')" >> "$GITHUB_OUTPUT"
 
       - name: Create Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3

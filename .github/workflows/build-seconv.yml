@@ -295,10 +295,10 @@ jobs:
         id: tag
         run: |
           if [ -n "${{ inputs.release_tag }}" ]; then
-            echo "tag=$(echo '${{ inputs.release_tag }}' | xargs)" >> $GITHUB_OUTPUT
+            echo "tag=$(echo '${{ inputs.release_tag }}' | xargs)" >> "$GITHUB_OUTPUT"
           else
             timestamp=$(date +"%Y%m%d-%H%M%S")
-            echo "tag=pre-release-${timestamp}" >> $GITHUB_OUTPUT
+            echo "tag=pre-release-${timestamp}" >> "$GITHUB_OUTPUT"
           fi
 
       # Only the seconv artifacts: when this workflow is called from build-ui.yml the run
