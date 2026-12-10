@@ -189,7 +189,7 @@ public sealed class OfflineModeHttpClientHandler : HttpClientHandler
                     {
                         next.Content = null;
                     }
-                    else if (await TryGetBufferedBodyAsync(current, out var body, cancellationToken).ConfigureAwait(false))
+                    else if (await TryGetBufferedBodyAsync(current, cancellationToken).ConfigureAwait(false) is { } body)
                     {
                         next.Content = new ByteArrayContent(body);
                         CopyContentHeaders(current.Content, next.Content);
@@ -255,16 +255,14 @@ public sealed class OfflineModeHttpClientHandler : HttpClientHandler
         request.Content = replacement;
     }
 
-    private static async Task<bool> TryGetBufferedBodyAsync(HttpRequestMessage request, out byte[] body, CancellationToken cancellationToken)
+    private static async Task<byte[]?> TryGetBufferedBodyAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (request.Content is ByteArrayContent buffered)
         {
-            body = await buffered.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-            return true;
+            return await buffered.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        body = Array.Empty<byte>();
-        return false;
+        return null;
     }
 
     private static void CopyRequestHeaders(HttpRequestMessage from, HttpRequestMessage to, Uri target)
