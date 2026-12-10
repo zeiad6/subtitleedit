@@ -68,9 +68,9 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ~/.nuget/packages
-          key: validation-nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
+          key: validation-nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
           restore-keys: |
-            validation-nuget-${{ runner.os }}-
+            validation-nuget-${{ runner.os }}-${{ runner.arch }}-
 
       # Same derivation as build-ui.yml / build-seconv.yml (Se.cs single source).
       - name: Extract version from Se.cs
@@ -208,7 +208,8 @@ jobs:
           done
           if [ "$survived" -ne 0 ]; then
             echo "::error::UI exited before the 45s survival deadline"
-            wait "$app_pid"; ui_exit_code=$?
+            ui_exit_code=0
+            wait "$app_pid" || ui_exit_code=$?
             echo "UI process exit code: $ui_exit_code"
             tail -n 50 smoke-ui.log || true
             for error_log in "$HOME/.config/Subtitle Edit/error-log.txt" "$HOME/Library/Application Support/Subtitle Edit/error-log.txt"; do
@@ -302,9 +303,9 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ~/.nuget/packages
-          key: validation-nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
+          key: validation-nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
           restore-keys: |
-            validation-nuget-${{ runner.os }}-
+            validation-nuget-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Extract version from Se.cs
         run: |
@@ -435,7 +436,8 @@ jobs:
           done
           if [ "$survived" -ne 0 ]; then
             echo "::error::UI exited before the 45s survival deadline"
-            wait "$app_pid"; ui_exit_code=$?
+            ui_exit_code=0
+            wait "$app_pid" || ui_exit_code=$?
             echo "UI process exit code: $ui_exit_code"
             tail -n 50 smoke-ui.log || true
             for error_log in "$HOME/.config/Subtitle Edit/error-log.txt" "$HOME/Library/Application Support/Subtitle Edit/error-log.txt"; do
@@ -530,9 +532,9 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ~/.nuget/packages
-          key: validation-nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
+          key: validation-nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
           restore-keys: |
-            validation-nuget-${{ runner.os }}-
+            validation-nuget-${{ runner.os }}-${{ runner.arch }}-
 
       # Same pwsh derivation as build-ui.yml / build-seconv.yml.
       - name: Extract version from Se.cs
@@ -559,12 +561,16 @@ jobs:
           Write-Host "APP_VER_FULL=$appVerFull"
 
       - name: Restore
-        run: dotnet restore
+        shell: pwsh
+        run: |
+          dotnet restore
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::dotnet restore exited $LASTEXITCODE"; exit $LASTEXITCODE }
 
       - name: Build
         shell: pwsh
         run: |
           dotnet build --configuration Release --no-restore 2>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::dotnet build exited $LASTEXITCODE"; exit $LASTEXITCODE }
           $warn = (Select-String -Path build.log -Pattern 'warning' | Measure-Object).Count
           if ($warn -gt 0) {
             Write-Host "::notice title=Build warnings::$warn line(s) mentioning warnings in build.log (diagnostic only, not a gate)"
@@ -582,6 +588,7 @@ jobs:
             -p:FileVersion=$env:APP_VER_FULL `
             -p:InformationalVersion=$env:APP_VER_DISPLAY `
             -o ./publish/ui-windows-x64
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::dotnet publish UI exited $LASTEXITCODE"; exit $LASTEXITCODE }
           Get-ChildItem -Path "./publish/ui-windows-x64" -Filter "*.pdb" -Recurse -File | Remove-Item -Force
           Remove-Item -Path "./publish/ui-windows-x64/libse.xml" -Force -ErrorAction SilentlyContinue
 
@@ -612,6 +619,7 @@ jobs:
             -p:FileVersion=$env:APP_VER_FULL `
             -p:InformationalVersion=$env:APP_VER_DISPLAY `
             -o ./publish/seconv-windows-x64
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::dotnet publish SeConv exited $LASTEXITCODE"; exit $LASTEXITCODE }
           Get-ChildItem -Path "./publish/seconv-windows-x64" -Filter "*.pdb" -Recurse -File | Remove-Item -Force
 
       - name: Assert SeConv PE machine is x64
@@ -758,9 +766,9 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ~/.nuget/packages
-          key: validation-nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
+          key: validation-nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
           restore-keys: |
-            validation-nuget-${{ runner.os }}-
+            validation-nuget-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Extract version from Se.cs
         shell: pwsh
@@ -786,12 +794,16 @@ jobs:
           Write-Host "APP_VER_FULL=$appVerFull"
 
       - name: Restore
-        run: dotnet restore
+        shell: pwsh
+        run: |
+          dotnet restore
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::dotnet restore exited $LASTEXITCODE"; exit $LASTEXITCODE }
 
       - name: Build
         shell: pwsh
         run: |
           dotnet build --configuration Release --no-restore 2>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::dotnet build exited $LASTEXITCODE"; exit $LASTEXITCODE }
           $warn = (Select-String -Path build.log -Pattern 'warning' | Measure-Object).Count
           if ($warn -gt 0) {
             Write-Host "::notice title=Build warnings::$warn line(s) mentioning warnings in build.log (diagnostic only, not a gate)"
@@ -808,6 +820,7 @@ jobs:
             -p:FileVersion=$env:APP_VER_FULL `
             -p:InformationalVersion=$env:APP_VER_DISPLAY `
             -o ./publish/ui-windows-arm64
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::dotnet publish UI exited $LASTEXITCODE"; exit $LASTEXITCODE }
           Get-ChildItem -Path "./publish/ui-windows-arm64" -Filter "*.pdb" -Recurse -File | Remove-Item -Force
           Remove-Item -Path "./publish/ui-windows-arm64/libse.xml" -Force -ErrorAction SilentlyContinue
 
@@ -820,6 +833,7 @@ jobs:
             -p:FileVersion=$env:APP_VER_FULL `
             -p:InformationalVersion=$env:APP_VER_DISPLAY `
             -o ./publish/seconv-windows-arm64
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::dotnet publish SeConv exited $LASTEXITCODE"; exit $LASTEXITCODE }
           Get-ChildItem -Path "./publish/seconv-windows-arm64" -Filter "*.pdb" -Recurse -File | Remove-Item -Force
 
       # Build-only leg: no execution. The PE machine type is the proof the
@@ -904,9 +918,9 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ~/.nuget/packages
-          key: validation-nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
+          key: validation-nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
           restore-keys: |
-            validation-nuget-${{ runner.os }}-
+            validation-nuget-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Extract version from Se.cs
         run: |
@@ -1019,7 +1033,8 @@ jobs:
           done
           if [ "$survived" -ne 0 ]; then
             echo "::error::UI exited before the 45s survival deadline"
-            wait "$app_pid"; ui_exit_code=$?
+            ui_exit_code=0
+            wait "$app_pid" || ui_exit_code=$?
             echo "UI process exit code: $ui_exit_code"
             tail -n 50 smoke-ui.log || true
             for error_log in "$HOME/.config/Subtitle Edit/error-log.txt" "$HOME/Library/Application Support/Subtitle Edit/error-log.txt"; do
@@ -1104,9 +1119,9 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ~/.nuget/packages
-          key: validation-nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
+          key: validation-nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
           restore-keys: |
-            validation-nuget-${{ runner.os }}-
+            validation-nuget-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Extract version from Se.cs
         run: |
@@ -1241,9 +1256,9 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ~/.nuget/packages
-          key: validation-nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
+          key: validation-nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
           restore-keys: |
-            validation-nuget-${{ runner.os }}-
+            validation-nuget-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Restore
         run: dotnet restore tests/UI/UITests.csproj
@@ -1449,6 +1464,7 @@ jobs:
           format: spdx-json
           output-file: validation-sbom.spdx.json
           upload-artifact: false
+          upload-release-assets: false
 
       - name: Generate and verify SHA256SUMS
         if: always()
@@ -1476,17 +1492,24 @@ jobs:
             exit 1
           fi
 
-      - name: Upload reports
+      - name: Upload validation report
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: validation-artifact-reports
+          name: validation-artifact-report
+          path: validation-artifact-report.txt
+          if-no-files-found: error
+
+      - name: Upload SBOM and checksum reports
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: validation-sbom-checksums
           path: |
             SHA256SUMS
-            validation-artifact-report.txt
             validation-sbom.spdx.json
             checksum-verify.txt
-          if-no-files-found: error
+          if-no-files-found: warn
 
       - name: Fail if packages were invalid
         if: ${{ always() && steps.checks.outcome == 'failure' }}
