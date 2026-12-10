@@ -1556,4 +1556,3 @@ jobs:
           name: validation-summary
           path: validation-summary.md
           if-no-files-found: error
-          if-no-files-found: error
