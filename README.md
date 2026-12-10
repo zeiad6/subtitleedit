@@ -6,6 +6,10 @@ A cross-platform subtitle editor for Windows, macOS and Linux — Avalonia 12 on
 formats, 27 translation engines, 30 speech-to-text engines, waveform and video editing, and a
 command-line batch converter.
 
+[![Tests](https://github.com/zeiad6/subtitleedit/actions/workflows/tests.yml/badge.svg?branch=engineering%2Farabic-offline-hardening-ui-completion)](https://github.com/zeiad6/subtitleedit/actions/workflows/tests.yml)
+[![Security](https://github.com/zeiad6/subtitleedit/actions/workflows/security.yml/badge.svg?branch=engineering%2Farabic-offline-hardening-ui-completion)](https://github.com/zeiad6/subtitleedit/actions/workflows/security.yml)
+[![Validation](https://github.com/zeiad6/subtitleedit/actions/workflows/validation.yml/badge.svg?branch=engineering%2Farabic-offline-hardening-ui-completion)](https://github.com/zeiad6/subtitleedit/actions/workflows/validation.yml)
+
 ---
 
 ## ✨ What this tree adds
@@ -25,6 +29,14 @@ use. Everything upstream still works; the additions are:
 The audit that backs those claims, including what could **not** be verified on this machine, is in
 [`AUDIT/`](AUDIT/): architecture, dependency and security audits, feature matrix, performance
 baseline, platform compatibility, and an honest implementation plan.
+
+### Actual Arabic UI captures
+
+Rendered by the real Avalonia views and downloaded from GitHub Actions artifact
+`validation-screenshots` (run `48469193361`):
+
+<img src="docs/screenshots/arabic-main.png" alt="Subtitle Edit main window in Arabic, right to left" width="49%">
+<img src="docs/screenshots/arabic-speech-to-text.png" alt="Speech-to-text window in Arabic, right to left" width="49%">
 
 ---
 

@@ -28,14 +28,16 @@
 
 ![نافذة الإعدادات بالعربية](../screenshots/arabic-settings.png)
 
+![واجهة التفريغ الصوتي بالعربية](../screenshots/arabic-speech-to-text.png)
+
 ![نافذة حقيقية بالواجهة العربية على خادم X11](../screenshots/arabic-main-x11.png)
 
-اللقطتان الأولى والثانية رسم فعلي بـ Skia من نفس شجرة الكود، عبر منصة Avalonia الـ headless. أما
-الثالثة فجلسة حقيقية: نافذة X11 التُقطت بعد تشغيل التطبيق بمتغيّر `GALLIUM_DRIVER=softpipe`، لأن
-مسار Mesa الافتراضي (llvmpipe) يموت بـ SIGILL على مضيف العمل (`AUDIT/PLATFORM_COMPATIBILITY.md`
-§4). بهذا المتغيّر ظهرت النافذة بعد 10–14 ثانية وعُرضت الواجهة العربية من اليمين إلى اليسار.
-المولّد `tests/UI/Screenshots/ArabicScreenshots.cs` يتحقق من أن الصورتين ليستا فارغتين وأن اتجاه
-النافذة من اليمين إلى اليسار:
+اللقطات الثلاث الأولى رسم فعلي بـ Skia من نفس شجرة الكود، عبر منصة Avalonia الـ headless على
+GitHub Actions (run `48469193361`). أما الأخيرة فجلسة حقيقية: نافذة X11 التُقطت بعد تشغيل التطبيق
+بمتغيّر `GALLIUM_DRIVER=softpipe`، لأن مسار Mesa الافتراضي (llvmpipe) يموت بـ SIGILL على مضيف
+العمل (`AUDIT/PLATFORM_COMPATIBILITY.md` §4). بهذا المتغيّر ظهرت النافذة بعد 10–14 ثانية وعُرضت
+الواجهة العربية من اليمين إلى اليسار. المولّد `tests/UI/Screenshots/ArabicScreenshots.cs` يتحقق
+من أن الصور ليست فارغة وأن اتجاه النافذة من اليمين إلى اليسار:
 
 ```bash
 SE_SCREENSHOTS=1 SE_SCREENSHOT_DIR=/tmp/shots \

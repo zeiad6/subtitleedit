@@ -184,17 +184,25 @@ Used by `../reference/assa-override-tags.md` to illustrate individual override t
 
 - `arabic-main.png` — main window with the Arabic UI and Arabic subtitles, right-to-left
 - `arabic-settings.png` — Settings window in Arabic
+- `arabic-speech-to-text.png` — Arabic speech-to-text window with engine/model/language selection,
+  captured on the GitHub Actions Linux x64 runner
 - `arabic-main-x11.png` — capture of a real X11 window (1080×630) with the same Arabic,
   right-to-left main window
 - `arabic-main-tarball.png` — the same window launched from the shipped tarball's own
   `./SubtitleEdit` (1080×630), proving the packaged binary renders Arabic right-to-left
 
 Real Skia renders, produced by `tests/UI/Screenshots/ArabicScreenshots.cs` through the headless
-Avalonia platform. The GUI does start on the aarch64/PRoot host this work was done on, but only with
+Avalonia platform. The current `arabic-main.png`, `arabic-settings.png`, `arabic-speech-to-text.png`
+and `speech-to-text.png` were downloaded from the `validation-screenshots` artifact of GitHub Actions
+run **48469193361** (Linux x64), then reviewed as images. The STT capture uses the real
+`SpeechToTextWindow`, with no GPU, media, model download or network. The settings and STT cases call
+`Se.LoadLanguage()` so their labels are Arabic rather than built-in English.
+
+The GUI does start on the aarch64/PRoot host this work was done on, but only with
 the `GALLIUM_DRIVER=softpipe` workaround for a Mesa llvmpipe fault (see
 `AUDIT/PLATFORM_COMPATIBILITY.md` §4); the headless path needs no workaround. `arabic-main-x11.png`
 and `arabic-main-tarball.png` are real sessions — the second one from the extracted release tarball.
-The generator also asserts that neither render is blank and that the main
+The generator also asserts that no render is blank and that each checked
 window's flow direction is right-to-left, so the renders are a check as well as a picture.
 Regenerate with:
 
@@ -205,9 +213,9 @@ SE_SCREENSHOTS=1 SE_SCREENSHOT_DIR=/tmp/shots \
 
 ## Counts
 
-- Top-level screenshots: **121**
+- Top-level screenshots: **122**
 - ASSA override-tag examples (`assa/`): **29**
-- Total: **150**
+- Total: **151**
 
 ## How the dialog screenshots are made
 
