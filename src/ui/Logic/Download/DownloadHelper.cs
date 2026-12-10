@@ -28,7 +28,8 @@ public static class DownloadHelper
             fileStream.Seek(0, SeekOrigin.End);
         }
 
-        await DownloadFileAsync(httpClient, url, fileStream, progress, cancellationToken, destinationPath: destinationPath);
+        await DownloadFileAsync(httpClient, url, fileStream, progress, cancellationToken,
+            maxRetries: 5, timeoutSeconds: 1800, destinationPath: destinationPath);
     }
 
     public static async Task DownloadFileAsync(
