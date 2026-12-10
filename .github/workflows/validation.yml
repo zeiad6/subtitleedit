@@ -208,8 +208,16 @@ jobs:
           done
           if [ "$survived" -ne 0 ]; then
             echo "::error::UI exited before the 45s survival deadline"
-            wait "$app_pid" || true
+            wait "$app_pid"; ui_exit_code=$?
+            echo "UI process exit code: $ui_exit_code"
             tail -n 50 smoke-ui.log || true
+            for error_log in "$HOME/.config/Subtitle Edit/error-log.txt" "$HOME/Library/Application Support/Subtitle Edit/error-log.txt"; do
+              if [ -f "$error_log" ]; then
+                echo "--- $error_log ---"
+                tail -n 80 "$error_log"
+                cp "$error_log" error-log.txt
+              fi
+            done
             kill "$xvfb_pid" 2>/dev/null || true
             exit 1
           fi
@@ -250,7 +258,7 @@ jobs:
         run: |
           set -uo pipefail
           mkdir -p logs
-          for f in build.log smoke-ui.log cli-help.log cli-convert.log xvfb.log; do
+          for f in build.log smoke-ui.log cli-help.log cli-convert.log xvfb.log error-log.txt; do
             touch "$f"
             cp "$f" logs/
           done
@@ -427,8 +435,16 @@ jobs:
           done
           if [ "$survived" -ne 0 ]; then
             echo "::error::UI exited before the 45s survival deadline"
-            wait "$app_pid" || true
+            wait "$app_pid"; ui_exit_code=$?
+            echo "UI process exit code: $ui_exit_code"
             tail -n 50 smoke-ui.log || true
+            for error_log in "$HOME/.config/Subtitle Edit/error-log.txt" "$HOME/Library/Application Support/Subtitle Edit/error-log.txt"; do
+              if [ -f "$error_log" ]; then
+                echo "--- $error_log ---"
+                tail -n 80 "$error_log"
+                cp "$error_log" error-log.txt
+              fi
+            done
             kill "$xvfb_pid" 2>/dev/null || true
             exit 1
           fi
@@ -469,7 +485,7 @@ jobs:
         run: |
           set -uo pipefail
           mkdir -p logs
-          for f in build.log smoke-ui.log cli-help.log cli-convert.log xvfb.log; do
+          for f in build.log smoke-ui.log cli-help.log cli-convert.log xvfb.log error-log.txt; do
             touch "$f"
             cp "$f" logs/
           done
@@ -580,9 +596,9 @@ jobs:
             return [BitConverter]::ToUInt16($bytes, $peOffset + 4)
           }
           $machine = Get-PeMachine "./publish/ui-windows-x64/SubtitleEdit.exe"
-          Write-Host "PE machine: 0x{0:X4}" -f $machine
+          Write-Host ("PE machine: 0x{0:X4}" -f $machine)
           if ($machine -ne 0x8664) {
-            Write-Host "::error::expected PE machine 0x8664 (x64), got 0x{0:X4}" -f $machine
+            Write-Host ("::error::expected PE machine 0x8664 (x64), got 0x{0:X4}" -f $machine)
             exit 1
           }
           Write-Host "PE machine x64 (0x8664) OK" | Tee-Object -FilePath arch-check.log
@@ -609,9 +625,9 @@ jobs:
             return [BitConverter]::ToUInt16($bytes, $peOffset + 4)
           }
           $machine = Get-PeMachine "./publish/seconv-windows-x64/seconv.exe"
-          Write-Host "PE machine: 0x{0:X4}" -f $machine
+          Write-Host ("PE machine: 0x{0:X4}" -f $machine)
           if ($machine -ne 0x8664) {
-            Write-Host "::error::expected PE machine 0x8664 (x64), got 0x{0:X4}" -f $machine
+            Write-Host ("::error::expected PE machine 0x8664 (x64), got 0x{0:X4}" -f $machine)
             exit 1
           }
           Write-Host "SeConv PE machine x64 (0x8664) OK" | Tee-Object -FilePath arch-check-seconv.log
@@ -821,9 +837,9 @@ jobs:
           $expected = 0xAA64
           foreach ($exe in @("./publish/ui-windows-arm64/SubtitleEdit.exe", "./publish/seconv-windows-arm64/seconv.exe")) {
             $machine = Get-PeMachine $exe
-            Write-Host "$exe PE machine: 0x{0:X4}" -f $machine
+            Write-Host ("$exe PE machine: 0x{0:X4}" -f $machine)
             if ($machine -ne $expected) {
-              Write-Host "::error::$exe expected PE machine 0xAA64 (ARM64), got 0x{0:X4}" -f $machine
+              Write-Host ("::error::$exe expected PE machine 0xAA64 (ARM64), got 0x{0:X4}" -f $machine)
               exit 1
             }
           }
@@ -1003,8 +1019,16 @@ jobs:
           done
           if [ "$survived" -ne 0 ]; then
             echo "::error::UI exited before the 45s survival deadline"
-            wait "$app_pid" || true
+            wait "$app_pid"; ui_exit_code=$?
+            echo "UI process exit code: $ui_exit_code"
             tail -n 50 smoke-ui.log || true
+            for error_log in "$HOME/.config/Subtitle Edit/error-log.txt" "$HOME/Library/Application Support/Subtitle Edit/error-log.txt"; do
+              if [ -f "$error_log" ]; then
+                echo "--- $error_log ---"
+                tail -n 80 "$error_log"
+                cp "$error_log" error-log.txt
+              fi
+            done
             exit 1
           fi
           kill "$app_pid" 2>/dev/null || true
@@ -1035,7 +1059,7 @@ jobs:
         run: |
           set -uo pipefail
           mkdir -p logs
-          for f in build.log smoke-ui.log cli-help.log cli-convert.log arch-check.log; do
+          for f in build.log smoke-ui.log cli-help.log cli-convert.log arch-check.log error-log.txt; do
             touch "$f"
             cp "$f" logs/
           done
