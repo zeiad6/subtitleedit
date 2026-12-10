@@ -3,6 +3,7 @@ using System.IO;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Nikse.SubtitleEdit.UiLogic.Http;
 
 namespace Nikse.SubtitleEdit.Logic.Download;
 
@@ -15,8 +16,19 @@ public static class DownloadHelper
         IProgress<float>? progress,
         CancellationToken cancellationToken)
     {
-        await using var fileStream = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None, 8192, true);
-        await DownloadFileAsync(httpClient, url, fileStream, progress, cancellationToken);
+        // OpenOrCreate, not Create: whatever already sits at this path is a partial a later call
+        // resumes from, and truncating it before the request is even made throws that work away.
+        // The stream starts at the end so the download continues where the previous one stopped.
+        // A body that starts at byte zero is met by the rewind in the loop below and still
+        // rewrites the file from the beginning, so the finished file is the complete one either
+        // way - only the bytes on the wire differ.
+        await using var fileStream = new FileStream(destinationPath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 8192, true);
+        if (fileStream.CanSeek)
+        {
+            fileStream.Seek(0, SeekOrigin.End);
+        }
+
+        await DownloadFileAsync(httpClient, url, fileStream, progress, cancellationToken, destinationPath: destinationPath);
     }
 
     public static async Task DownloadFileAsync(
@@ -27,6 +39,37 @@ public static class DownloadHelper
       CancellationToken cancellationToken,
       int maxRetries = 5,
       int timeoutSeconds = 1800) // 30 minutes for large files
+    {
+        await DownloadFileAsync(
+            httpClient,
+            url,
+            destination,
+            progress,
+            cancellationToken,
+            maxRetries,
+            timeoutSeconds,
+            destinationPath: null);
+    }
+
+    /// <summary>
+    /// The shared implementation. <paramref name="destinationPath"/> is the file a caller named on
+    /// disk - opened by the overload above at the end of whatever partial was already there, so a
+    /// later call resumes it - or null for a stream whose final destination is unknown. Only a
+    /// named file can be prechecked against the volume it lives on, and a stream must never be
+    /// refused on a guess. The difference shows in the rewinds: a file we opened holds a partial
+    /// that a whole body from byte zero replaces, while a stream a caller positioned was placed
+    /// there deliberately and keeps its prefix.
+    /// </summary>
+    internal static async Task DownloadFileAsync(
+        HttpClient httpClient,
+        string url,
+        Stream destination,
+        IProgress<float>? progress,
+        CancellationToken cancellationToken,
+        int maxRetries,
+        int timeoutSeconds,
+        string? destinationPath,
+        IFreeSpaceProbe? freeSpaceProbe = null)
     {
         if (httpClient == null)
         {
@@ -51,7 +94,15 @@ public static class DownloadHelper
         var attempt = 0;
         Exception? lastException = null;
         long? totalBytes = null;
+        var spaceChecked = false;
         var startPosition = destination.CanSeek ? destination.Position : 0;
+
+        // The point a rewind may not go below. For a file this helper opened that is zero: the
+        // bytes in it are a partial of this same download, and a body that arrives whole from
+        // byte zero replaces all of them. For a stream a caller handed us it is the position the
+        // caller chose - the bytes already there are theirs, and only what we appended belongs to
+        // a failed attempt of ours.
+        var rewindFloor = destinationPath != null ? 0 : startPosition;
 
         // Check if server supports range requests
         var supportsRangeRequests = await CheckRangeSupport(httpClient, url, cancellationToken);
@@ -73,14 +124,17 @@ public static class DownloadHelper
                 {
                     request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(currentPosition, null);
                 }
-                else if (currentPosition > startPosition && destination.CanSeek)
+                else if (currentPosition > rewindFloor && destination.CanSeek)
                 {
                     // No Range header will be sent, so the server returns the file from
-                    // byte 0 - rewind the partial bytes from the failed attempt, otherwise
-                    // the full body would be appended after them and corrupt the download.
-                    destination.Seek(startPosition, SeekOrigin.Begin);
-                    destination.SetLength(startPosition);
-                    currentPosition = startPosition;
+                    // byte 0 - rewind to the floor before the body arrives, otherwise the full
+                    // body would be appended after the bytes already there and corrupt the
+                    // download. On a resumed file the floor is zero, so the whole previous
+                    // partial is discarded here; on a caller's stream only the bytes this
+                    // helper itself appended are.
+                    destination.Seek(rewindFloor, SeekOrigin.Begin);
+                    destination.SetLength(rewindFloor);
+                    currentPosition = rewindFloor;
                 }
 
                 using var response = await httpClient.SendAsync(
@@ -93,17 +147,27 @@ public static class DownloadHelper
                     throw new FileNotFoundException($"The requested URL was not found: {url}");
                 }
 
-                // A Range request must be answered with 206. Proxies and CDNs that advertise
-                // range support but ignore the header answer 200 with the whole body, which was
-                // appended after the partial bytes - silently corrupting the file whenever the
-                // response was chunked and the length check below could not catch it.
+                // A Range request must be answered with 206 for the range that was asked. Proxies and
+                // CDNs that advertise range support but ignore the header answer 200 with the whole
+                // body, which was appended after the partial bytes - silently corrupting the file
+                // whenever the response was chunked and the length check below could not catch it.
+                // A 206 whose Content-Range points anywhere other than the position asked for is
+                // the same refusal keeping the status code: the partial is discarded and the
+                // download restarts from byte zero. A 206 with no Content-Range is the ordinary
+                // "here is the rest, its length is in Content-Length" answer and is honoured.
+                // A stream a caller handed us keeps the original rule - the status code alone -
+                // because the bytes below the entry position belong to the caller, not to a
+                // partial of ours.
+                var rangeFrom = response.Content.Headers.ContentRange?.From;
+                var rangeHonored = response.StatusCode == System.Net.HttpStatusCode.PartialContent &&
+                    (destinationPath == null || rangeFrom == null || rangeFrom.Value == currentPosition);
                 if (request.Headers.Range != null &&
-                    response.StatusCode != System.Net.HttpStatusCode.PartialContent &&
+                    !rangeHonored &&
                     destination.CanSeek)
                 {
-                    destination.Seek(startPosition, SeekOrigin.Begin);
-                    destination.SetLength(startPosition);
-                    currentPosition = startPosition;
+                    destination.Seek(rewindFloor, SeekOrigin.Begin);
+                    destination.SetLength(rewindFloor);
+                    currentPosition = rewindFloor;
                 }
 
                 response.EnsureSuccessStatusCode();
@@ -118,6 +182,22 @@ public static class DownloadHelper
                     {
                         totalBytes = response.Content.Headers.ContentRange.Length;
                     }
+                }
+
+                // One bounded precheck against the volume the destination lives on, made from the
+                // headers of the response that is about to be copied and therefore before the first
+                // body byte is written: a disk that cannot hold the file must fail here, not at 90%
+                // of a 4 GiB model. The length comes from this response's Content-Range or
+                // Content-Length, which is what the download will actually send, rather than from a
+                // HEAD that a proxy may answer differently; the total is latched with totalBytes, so
+                // the check runs once and not on every retry, and a retry cannot conjure space that
+                // was never there. An unknown length makes no demand and keeps the old behaviour. On
+                // the resume path no rewind has fired and nothing has been written, so a refusal
+                // leaves the partial exactly as it was for a later attempt.
+                if (destinationPath != null && totalBytes is > 0 && !spaceChecked)
+                {
+                    DownloadSpace.EnsureSufficientSpace(destinationPath, totalBytes.Value, currentPosition, freeSpaceProbe);
+                    spaceChecked = true;
                 }
 
                 var totalReadBytes = currentPosition; // Start from current position
@@ -162,7 +242,7 @@ public static class DownloadHelper
             catch (Exception ex) when (
                 ex is HttpRequestException ||
                 ex is TaskCanceledException ||
-                (ex is IOException && ex is not FileNotFoundException) ||
+                (ex is IOException && ex is not FileNotFoundException && ex is not InsufficientDiskSpaceException) ||
                 ex is InvalidOperationException)
             {
                 lastException = ex;

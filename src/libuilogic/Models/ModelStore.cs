@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Nikse.SubtitleEdit.UiLogic.Http;
 
 namespace Nikse.SubtitleEdit.UiLogic.Models;
 
@@ -48,8 +49,14 @@ public sealed class ModelStore
 
     private readonly HttpClient _httpClient;
     private readonly string _rootFolder;
+    private readonly IFreeSpaceProbe _freeSpaceProbe;
 
     public ModelStore(HttpClient httpClient, string rootFolder)
+        : this(httpClient, rootFolder, DownloadSpace.SystemProbe)
+    {
+    }
+
+    internal ModelStore(HttpClient httpClient, string rootFolder, IFreeSpaceProbe freeSpaceProbe)
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
         if (string.IsNullOrWhiteSpace(rootFolder))
@@ -57,6 +64,7 @@ public sealed class ModelStore
             throw new ArgumentException("A model root folder is required.", nameof(rootFolder));
         }
 
+        _freeSpaceProbe = freeSpaceProbe ?? throw new ArgumentNullException(nameof(freeSpaceProbe));
         _rootFolder = Path.GetFullPath(rootFolder);
     }
 
@@ -190,6 +198,24 @@ public sealed class ModelStore
 
         var contentLength = response.Content.Headers.ContentLength;
         long? totalBytes = contentLength.HasValue ? contentLength.Value + resumeFrom : null;
+
+        // The manifest declares the size as well as the hash, so a declared size bounds the
+        // download even when the server will not state a length; whichever bound is larger is
+        // what the volume must hold, minus whatever the resume has already fetched. A server that
+        // ignored the range has already reset resumeFrom, so a restart is charged for the whole
+        // file - the bytes FileMode.Create discards are not rewound before that open.
+        long? declaredTotal = totalBytes;
+        if (entry.SizeBytes > 0)
+        {
+            declaredTotal = totalBytes.HasValue ? Math.Max(totalBytes.Value, entry.SizeBytes) : entry.SizeBytes;
+        }
+
+        // Bounded precheck against the volume holding download.part, made from these response
+        // headers and before the part stream is opened: a model that cannot fit must fail before
+        // bytes move, not at the end of a multi-gigabyte transfer. An unknown length and no
+        // declared size make no demand, and a part file that already holds the whole file asks
+        // for nothing - both keep the old behaviour instead of guessing.
+        DownloadSpace.EnsureSufficientSpace(partPath, declaredTotal, resumeFrom, _freeSpaceProbe);
 
         long received = resumeFrom;
         progress?.Report(new ModelDownloadProgress(received, totalBytes));

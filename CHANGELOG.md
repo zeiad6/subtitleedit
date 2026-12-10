@@ -31,7 +31,12 @@ This file records the changes made in this derivative. Upstream's own history li
 - **Arabic translation gate** (`tests/UI/Features/Options/Language/ArabicTranslationCoverageTests.cs`):
   3 tests that fail the build when a key is added to `English.json` and not to Arabic, when a `{0}`
   placeholder differs, or when the version field is stale.
-- **Tests**: 12 offline-mode tests, 19 model-store tests.
+- **Tests**: expanded offline/model coverage, `seconv` host-cancellation regression tests, an
+  opt-in Arabic STT screenshot case, and end-to-end `seconv` benchmarks for same-runner A/B runs.
+- **Cross-platform validation workflow** (`.github/workflows/validation.yml`): build/package and
+  runtime smoke legs for Linux x64/ARM64, Windows x64 and macOS ARM64, build-only Windows ARM64
+  and macOS x64, real Arabic screenshots, SHA256SUMS and SBOM. Runtime and build-only results are
+  reported separately.
 - **Security workflow** (`.github/workflows/security.yml`): CodeQL `csharp` with
   `security-extended` on PRs and weekly, plus dependency review failing on high severity.
 - **Dependabot** (`.github/dependabot.yml`): grouped patch updates for NuGet and GitHub Actions.
@@ -79,6 +84,9 @@ This file records the changes made in this derivative. Upstream's own history li
 - `ModelStore.GetState` trusted metadata and byte length without hashing the installed file, so a
   same-size post-install rewrite was accepted. Installed bytes are now verified and repaired on
   mismatch.
+- `DownloadHelper` truncated a partial file on every new call and did not check free space before
+  writing. Named downloads now resume with Range/restart semantics, fail before body writes when
+  the destination cannot fit, and preserve the partial after integrity or space failures.
 - Offline redirect body buffering used `GetAwaiter().GetResult()` in two places; it is now awaited
   with the request's cancellation token while preserving the 8 MiB limit and replay behavior.
 - The Qwen3 ASR 0.6B F16 URL used a nonexistent `qwen3-asr-0.6b-f16.gguf` filename. It now uses the
