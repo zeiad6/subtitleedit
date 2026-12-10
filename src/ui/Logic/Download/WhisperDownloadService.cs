@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Nikse.SubtitleEdit.UiLogic.Models;
 
 namespace Nikse.SubtitleEdit.Logic.Download;
 
@@ -76,7 +77,52 @@ public class WhisperDownloadService : IWhisperDownloadService
     public async Task DownloadFile(string url, string destinationFileName, IProgress<float>? progress, CancellationToken cancellationToken)
     {
         await DownloadHelper.DownloadFileAsync(_httpClient, url, destinationFileName, progress, cancellationToken);
+
+        // The model manifest is checked first, before the WhisperX archive-hash gate below: a
+        // URL on file in ModelManifestCatalog is verified against the digest its publisher
+        // published, and that failure deletes just-downloaded bytes so a truncated model never
+        // reaches the ".$$$" -> final-name promotion in the models view model and is then
+        // reported as installed on the strength of its file size alone.
+        //
+        // A URL with no manifest entry keeps the previous behaviour untouched.
+        var manifestEntry = ModelManifestCatalog.FindByUrl(url);
+        if (manifestEntry != null)
+        {
+            try
+            {
+                await ModelFileVerifier.VerifyAsync(destinationFileName, manifestEntry, cancellationToken);
+            }
+            catch (ModelIntegrityException)
+            {
+                // The transfer completed, so this file is the whole download rather than a
+                // partial one, and it is not what DownloadHelper's resume would continue from -
+                // keeping it would only make the next attempt fail the same way. A network
+                // failure below never reaches here, so resume still keeps its part file.
+                DeleteQuietly(destinationFileName);
+                throw;
+            }
+        }
+
         await DownloadHashManager.VerifyDownloadAsync(destinationFileName, GetHashKey(url), "Whisper", cancellationToken);
+    }
+
+    /// <summary>
+    /// Best-effort delete of a just-downloaded file that failed verification. The caller is
+    /// already throwing, so a locked or already-gone file must not mask the integrity error.
+    /// </summary>
+    private static void DeleteQuietly(string? filePath)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(filePath) && File.Exists(filePath))
+            {
+                File.Delete(filePath);
+            }
+        }
+        catch
+        {
+            // ignore - the integrity exception is the one that matters
+        }
     }
 
     // Every WhisperX url, so the pinned-hash test can require a digest for each of them (the same
