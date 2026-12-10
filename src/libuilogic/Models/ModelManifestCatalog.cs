@@ -104,27 +104,32 @@ public static class ModelManifestCatalog
 
             var parsed = ModelManifest.Parse(ReadResource());
 
-            var byUrl = new Dictionary<string, ModelManifestEntry>(StringComparer.Ordinal);
-            foreach (var entry in parsed)
-            {
-                // The manifest already rejects duplicate ids, but two entries could still point
-                // at one URL - then a download could not be told apart, so refuse it here too.
-                if (!byUrl.TryAdd(entry.Url, entry))
-                {
-                    throw new ModelManifestException(
-                        $"The model manifest has two entries for '{entry.Url}' ('{byUrl[entry.Url].Id}' and '{entry.Id}').");
-                }
-
-                if (entry.SizeBytes <= 0)
-                {
-                    throw new ModelManifestException(
-                        $"Model '{entry.Id}' has no size on file. A digest without a size cannot detect a truncated download that still hashes to another published file.");
-                }
-            }
-
-            _byUrl = byUrl;
+            _byUrl = CreateUrlIndex(parsed);
             _ordered = parsed.ToList();
         }
+    }
+
+    internal static Dictionary<string, ModelManifestEntry> CreateUrlIndex(IEnumerable<ModelManifestEntry> entries)
+    {
+        var byUrl = new Dictionary<string, ModelManifestEntry>(StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            // The manifest already rejects duplicate ids, but two entries could still point
+            // at one URL - then a download could not be told apart, so refuse it here too.
+            if (!byUrl.TryAdd(entry.Url, entry))
+            {
+                throw new ModelManifestException(
+                    $"The model manifest has two entries for '{entry.Url}' ('{byUrl[entry.Url].Id}' and '{entry.Id}').");
+            }
+
+            if (entry.SizeBytes <= 0)
+            {
+                throw new ModelManifestException(
+                    $"Model '{entry.Id}' has no size on file. A digest without a size cannot detect a truncated download that still hashes to another published file.");
+            }
+        }
+
+        return byUrl;
     }
 
     private static string ReadResource()

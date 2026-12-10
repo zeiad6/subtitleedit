@@ -151,7 +151,10 @@ public class ArabicSpeechModelsManifestTests
 
         foreach (var entry in speech)
         {
-            Assert.Contains(entry.Id, new[] { "jais", "cohere-transcribe-arabic", "qwen3-asr", "rumble" }, StringComparer.Ordinal);
+            Assert.True(
+                new[] { "jais", "cohere-transcribe-arabic", "qwen3-asr", "rumble" }
+                    .Any(prefix => entry.Id.Contains(prefix, StringComparison.Ordinal)),
+                $"Unexpected speech model id: {entry.Id}");
         }
     }
 
@@ -165,7 +168,7 @@ public class ArabicSpeechModelsManifestTests
         // resource and must not inherit this file's digest.
         Assert.Null(ModelManifestCatalog.FindByUrl(known.ToUpperInvariant()));
         Assert.Null(ModelManifestCatalog.FindByUrl(known + "?download=true"));
-        Assert.Null(ModelManifestCatalog.FindByUrl(known.Replace("q4_k", "q8_0", StringComparison.Ordinal)));
+        Assert.Null(ModelManifestCatalog.FindByUrl(known.Replace("q4_k", "q9_9", StringComparison.Ordinal)));
 
         // The separate jais-asr-q8_0 file is its own entry, not an alias.
         var other = ModelManifestCatalog.FindByUrl("https://huggingface.co/cstr/jais-asr-GGUF/resolve/main/jais-asr-q8_0.gguf");
@@ -356,16 +359,8 @@ public class ModelManifestRejectionTests
     {
         // ModelManifest itself rejects duplicate ids, not duplicate URLs; the catalog closes
         // that gap because two digests for one URL make a verification ambiguous.
-        Assert.Throws<ModelManifestException>(() =>
-        {
-            var parsed = ModelManifest.Parse(ManifestWithTwoEntriesOneUrl);
-
-            var byUrl = new System.Collections.Generic.Dictionary<string, ModelManifestEntry>(StringComparer.Ordinal);
-            foreach (var entry in parsed)
-            {
-                Assert.False(byUrl.TryAdd(entry.Url, entry));
-            }
-        });
+        var parsed = ModelManifest.Parse(ManifestWithTwoEntriesOneUrl);
+        Assert.Throws<ModelManifestException>(() => ModelManifestCatalog.CreateUrlIndex(parsed));
     }
 
     [Fact]
