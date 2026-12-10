@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Text;
 using Nikse.SubtitleEdit.Logic.Download;
 using Nikse.SubtitleEdit.UiLogic.Http;
 
@@ -84,7 +85,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
             }
 
             var answersFrom = _ignoreRange ? 0 : (_replyRangeFrom ?? askedFrom);
-            var start = Math.Min(answersFrom, _content.Length);
+            var start = (int)Math.Min(answersFrom, _content.Length);
             var tail = _content[start..];
             if (_bodyBytes is > 0 && _bodyBytes.Value < tail.Length)
             {
@@ -206,7 +207,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
 
         Assert.Equal(7, new FileInfo(destination).Length);
 
-        var second = new FakeHandler();
+        var second = new FakeHandler(Content);
         await DownloadHelper.DownloadFileAsync(
             new HttpClient(second),
             Url,
@@ -297,7 +298,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
         // were never there.
         var destination = TempFile("space-refused-resume.bin");
         await File.WriteAllBytesAsync(destination, Content[..7], TestContext.Current.CancellationToken);
-        var handler = new FakeHandler();
+        var handler = new FakeHandler(Content);
         await using var stream = OpenAsThePathOverloadDoes(destination);
 
         await Assert.ThrowsAsync<InsufficientDiskSpaceException>(() => DownloadHelper.DownloadFileAsync(
@@ -324,7 +325,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
         await using var stream = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 8192, true);
 
         await DownloadHelper.DownloadFileAsync(
-            new HttpClient(new FakeHandler()),
+            new HttpClient(new FakeHandler(Content)),
             Url,
             stream,
             progress,
@@ -369,7 +370,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
         // a probe with exactly that much room lets the download finish.
         var destination = TempFile("resumed.bin");
         await File.WriteAllBytesAsync(destination, Content[..7], TestContext.Current.CancellationToken);
-        var handler = new FakeHandler();
+        var handler = new FakeHandler(Content);
         await using var stream = new FileStream(destination, FileMode.Append, FileAccess.Write, FileShare.None, 8192, true);
 
         await DownloadHelper.DownloadFileAsync(
@@ -397,7 +398,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
         await using var stream = new FileStream(destination, FileMode.Append, FileAccess.Write, FileShare.None, 8192, true);
 
         await Assert.ThrowsAsync<InsufficientDiskSpaceException>(() => DownloadHelper.DownloadFileAsync(
-            new HttpClient(new FakeHandler()),
+            new HttpClient(new FakeHandler(Content)),
             Url,
             stream,
             progress: null,
@@ -442,7 +443,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
         var destination = TempFile("public.bin");
 
         await DownloadHelper.DownloadFileAsync(
-            new HttpClient(new FakeHandler()),
+            new HttpClient(new FakeHandler(Content)),
             Url,
             destination,
             progress: null,
