@@ -452,6 +452,35 @@ public class ModelStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task AnInstalledFileRewrittenWithTheSameLengthIsDetectedAndRepaired()
+    {
+        // A post-install rewrite that keeps the byte length fools a size check - the recorded
+        // metadata, the manifest and the file all still agree on the length - so only the digest
+        // of the bytes on disk catches it. The state must drop, and the next install must
+        // reacquire rather than report the tampered file as already installed.
+        var content = Encoding.UTF8.GetBytes("model bytes");
+        var rewritten = Encoding.UTF8.GetBytes("MODEL BYTES");
+        Assert.Equal(content.Length, rewritten.Length);
+        var handler = new RangeHandler(content);
+        var store = StoreAt(handler);
+        var entry = Entry(content);
+
+        var installed = await store.InstallAsync(entry, cancellationToken: TestContext.Current.CancellationToken);
+        File.WriteAllBytes(installed.FilePath, rewritten);
+
+        Assert.Equal(content.Length, new FileInfo(installed.FilePath).Length);
+        Assert.NotEqual(ModelInstallState.Installed, store.GetState(entry));
+
+        var repaired = await store.InstallAsync(entry, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(repaired.AlreadyInstalled);
+        Assert.Equal(2, handler.Requests);
+        Assert.Equal(content, File.ReadAllBytes(repaired.FilePath));
+        Assert.Equal(ModelInstallState.Installed, store.GetState(entry));
+        Assert.True(await store.VerifyAsync(entry, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task AServerThatIgnoresTheRangeRestartsInsteadOfCorruptingTheFile()
     {
         // The part file exists from an earlier attempt, the server answers 200 with the whole body,

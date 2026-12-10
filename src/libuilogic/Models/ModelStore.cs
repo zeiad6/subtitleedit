@@ -83,20 +83,55 @@ public sealed class ModelStore
     {
         var folder = GetModelFolder(entry);
         var filePath = GetInstalledFilePath(entry, folder);
-        if (File.Exists(filePath))
+        if (File.Exists(filePath) && IsInstalledFileIntact(entry, folder, filePath))
         {
-            var metadata = ReadMetadata(folder);
-            if (metadata != null &&
-                string.Equals(metadata.Sha256, entry.Sha256, StringComparison.OrdinalIgnoreCase) &&
-                metadata.SizeBytes == new FileInfo(filePath).Length)
-            {
-                return ModelInstallState.Installed;
-            }
+            return ModelInstallState.Installed;
         }
 
         return File.Exists(Path.Combine(folder, PartFileName))
             ? ModelInstallState.PartiallyDownloaded
             : ModelInstallState.NotInstalled;
+    }
+
+    /// <summary>
+    /// True only when the file on disk is the one the manifest published for this model.
+    /// <para>
+    /// The metadata is a cheap first gate: it is written by this store after the hash was
+    /// verified, so a mismatch means someone else touched the folder or the install never
+    /// finished. It is not enough on its own - a rewrite that keeps the byte length still matches
+    /// the recorded size, so the digest of the bytes actually on disk is the check that decides.
+    /// </para>
+    /// <para>
+    /// An unreadable file, or one whose bytes cannot be hashed, is not a verified one: it fails
+    /// closed, which sends <see cref="InstallAsync"/> to reacquire the model instead of trusting it.
+    /// </para>
+    /// </summary>
+    private static bool IsInstalledFileIntact(ModelManifestEntry entry, string folder, string filePath)
+    {
+        var metadata = ReadMetadata(folder);
+        if (metadata == null ||
+            !string.Equals(metadata.Sha256, entry.Sha256, StringComparison.OrdinalIgnoreCase) ||
+            metadata.SizeBytes != new FileInfo(filePath).Length)
+        {
+            return false;
+        }
+
+        string? actualHash;
+        try
+        {
+            actualHash = Sha256Util.ComputeSha256(filePath);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        return actualHash != null &&
+            string.Equals(actualHash, entry.Sha256, StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task<ModelInstallResult> InstallAsync(
