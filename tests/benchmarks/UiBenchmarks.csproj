@@ -28,6 +28,11 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\libse\LibSE.csproj" />
     <ProjectReference Include="..\..\src\ui\UI.csproj" />
+    <!-- seconv for SeConvEndToEndBenchmarks: the project stays outside SubtitleEdit.sln, so a
+         normal solution build does not pay for it (see the header comment). Referencing an Exe
+         copies seconv's output (seconv.dll / deps / apphost) next to this assembly, which is
+         what the end-to-end CLI benchmark invokes as a child process. -->
+    <ProjectReference Include="..\..\src\seconv\SeConv.csproj" />
   </ItemGroup>
 
 </Project>
