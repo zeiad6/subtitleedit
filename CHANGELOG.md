@@ -21,6 +21,10 @@ This file records the changes made in this derivative. Upstream's own history li
   exception, duplicate ids rejected, non-commercial licence flag) and `ModelStore` with resumable
   `download.part`, `Range` requests, restart on a `200` answer, SHA-256 verification before the file
   becomes usable, atomic rename, `model.json` metadata, verify/delete/disk-usage.
+- **Arabic ASR model manifest**: 14 Arabic/multilingual speech and forced-alignment downloads now
+  carry publisher-sourced SHA-256, exact byte size and Apache-2.0 metadata in
+  `src/libuilogic/Models/ArabicSpeechModels.json`. `WhisperDownloadService` verifies these files
+  before the temporary download can be promoted, without changing unlisted legacy download paths.
 - **Arabic UI completed**: the 133 missing strings were translated and inserted into
   `src/ui/Assets/Languages/Arabic.json`. Arabic now covers 5,450 / 5,450 leaf keys with 0 placeholder
   mismatches.
@@ -66,6 +70,19 @@ This file records the changes made in this derivative. Upstream's own history li
   settings JSON, is mirrored onto libse in the documented `Se.UpdateLibSeSettings` bridge, and is
   applied again on save so a change takes effect without restart. libse's default stays `true`, so a
   missed mirror fails closed.
+- `ConvertCommand.ExecuteAsync` accepted but ignored its `CancellationToken`; host cancellation now
+  reaches the same run source and safe stop points as Ctrl+C, with overwrite/temp-file regression
+  coverage.
+- The Ollama model picker and ProPainter downloader bypassed offline mode with bare `HttpClient`
+  instances. They now use the guarded factory; llama.cpp's loopback health client follows the same
+  construction rule.
+- `ModelStore.GetState` trusted metadata and byte length without hashing the installed file, so a
+  same-size post-install rewrite was accepted. Installed bytes are now verified and repaired on
+  mismatch.
+- Offline redirect body buffering used `GetAwaiter().GetResult()` in two places; it is now awaited
+  with the request's cancellation token while preserving the 8 MiB limit and replay behavior.
+- The Qwen3 ASR 0.6B F16 URL used a nonexistent `qwen3-asr-0.6b-f16.gguf` filename. It now uses the
+  publisher's actual `qwen3-asr-0.6b.gguf` object (HTTP 302 → 200), with its exact digest and size.
 
 ### Security
 
