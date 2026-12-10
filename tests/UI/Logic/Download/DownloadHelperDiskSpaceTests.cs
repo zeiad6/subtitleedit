@@ -229,7 +229,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
         // arrives, and the finished file is the complete one.
         var destination = TempFile("no-range-support.bin");
         await File.WriteAllBytesAsync(destination, Content[..7], TestContext.Current.CancellationToken);
-        var handler = new FakeHandler(supportsRange: false);
+        var handler = new FakeHandler(Content, supportsRange: false);
 
         await DownloadHelper.DownloadFileAsync(
             new HttpClient(handler),
@@ -252,7 +252,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
         // the partial is discarded and the whole body is written from byte zero.
         var destination = TempFile("range-ignored.bin");
         await File.WriteAllBytesAsync(destination, Content[..7], TestContext.Current.CancellationToken);
-        var handler = new FakeHandler(ignoreRange: true);
+        var handler = new FakeHandler(Content, ignoreRange: true);
 
         await DownloadHelper.DownloadFileAsync(
             new HttpClient(handler),
@@ -274,7 +274,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
         // append twenty bytes to the fifteen already there; it restarts instead.
         var destination = TempFile("range-misdirected.bin");
         await File.WriteAllBytesAsync(destination, Content[..15], TestContext.Current.CancellationToken);
-        var handler = new FakeHandler(ignoreRange: true, replyRangeFrom: 0);
+        var handler = new FakeHandler(Content, ignoreRange: true, replyRangeFrom: 0);
 
         await DownloadHelper.DownloadFileAsync(
             new HttpClient(handler),
@@ -349,7 +349,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
         await using var stream = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 8192, true);
 
         await DownloadHelper.DownloadFileAsync(
-            new HttpClient(new FakeHandler(stateLength: false)),
+            new HttpClient(new FakeHandler(Content, stateLength: false)),
             Url,
             stream,
             progress: null,
@@ -421,7 +421,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
         using var destination = new MemoryStream();
 
         await DownloadHelper.DownloadFileAsync(
-            new HttpClient(new FakeHandler(stateLength: false)),
+            new HttpClient(new FakeHandler(Content, stateLength: false)),
             Url,
             destination,
             progress: null,
