@@ -143,7 +143,7 @@ public sealed class OfflineModeHttpClientHandler : HttpClientHandler
     {
         // A redirect has to be able to send the body again, and the content stream is consumed by the
         // first send. Only a body small enough to hold is made replayable (see MaxBufferedRequestBody).
-        MakeSmallBodiesReplayable(original);
+        await MakeSmallBodiesReplayableAsync(original, cancellationToken).ConfigureAwait(false);
 
         var current = original;
         try
@@ -189,7 +189,7 @@ public sealed class OfflineModeHttpClientHandler : HttpClientHandler
                     {
                         next.Content = null;
                     }
-                    else if (TryGetBufferedBody(current, out var body))
+                    else if (await TryGetBufferedBodyAsync(current, out var body, cancellationToken).ConfigureAwait(false))
                     {
                         next.Content = new ByteArrayContent(body);
                         CopyContentHeaders(current.Content, next.Content);
@@ -233,7 +233,7 @@ public sealed class OfflineModeHttpClientHandler : HttpClientHandler
                string.Equals(left.Host, right.Host, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void MakeSmallBodiesReplayable(HttpRequestMessage request)
+    private async Task MakeSmallBodiesReplayableAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var content = request.Content;
         if (content == null)
@@ -249,17 +249,17 @@ public sealed class OfflineModeHttpClientHandler : HttpClientHandler
 
         // ByteArrayContent can be read as many times as a redirect chain needs; a stream content
         // cannot, so it is read once here and replaced.
-        var body = content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+        var body = await content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
         var replacement = new ByteArrayContent(body);
         CopyContentHeaders(content, replacement);
         request.Content = replacement;
     }
 
-    private static bool TryGetBufferedBody(HttpRequestMessage request, out byte[] body)
+    private static async Task<bool> TryGetBufferedBodyAsync(HttpRequestMessage request, out byte[] body, CancellationToken cancellationToken)
     {
         if (request.Content is ByteArrayContent buffered)
         {
-            body = buffered.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+            body = await buffered.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
             return true;
         }
 
