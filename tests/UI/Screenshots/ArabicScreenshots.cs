@@ -162,6 +162,7 @@ public class ArabicScreenshots
     {
         SkipUnlessEnabled();
         PrepareArabic();
+        Se.LoadLanguage();
         var services = BuildServices();
 
         var vm = services.GetRequiredService<SettingsViewModel>();
