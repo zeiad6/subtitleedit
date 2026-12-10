@@ -55,6 +55,11 @@ public class ModelStoreDiskSpaceTests : IDisposable
             HttpContent body = _stateLength
                 ? new ByteArrayContent(_content[offset..])
                 : new StreamContent(new MemoryStream(_content[offset..]));
+            if (!_stateLength)
+            {
+                // Prevent StreamContent from volunteering a length: this case means chunked/unknown.
+                body.Headers.ContentLength = null;
+            }
 
             var response = new HttpResponseMessage(offset > 0 ? HttpStatusCode.PartialContent : HttpStatusCode.OK)
             {

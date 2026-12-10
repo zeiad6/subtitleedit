@@ -100,6 +100,11 @@ public class DownloadHelperDiskSpaceTests : IDisposable
                 // it will not reach.
                 body.Headers.ContentLength = answersFrom > 0 ? tail.Length : _content.Length;
             }
+            else
+            {
+                // StreamContent otherwise volunteers its length, which would defeat this fixture.
+                body.Headers.ContentLength = null;
+            }
 
             // 206 only when a range was asked for and the server did not simply answer 200 - a
             // proxy that keeps the status code while pointing the range elsewhere still says 206.
@@ -166,6 +171,14 @@ public class DownloadHelperDiskSpaceTests : IDisposable
 
     private string TempFile(string name) => Path.Combine(_folder, name);
 
+    private static async Task<byte[]> ReadAllBytesShared(string path, CancellationToken cancellationToken)
+    {
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        var bytes = new byte[stream.Length];
+        await stream.ReadExactlyAsync(bytes, cancellationToken);
+        return bytes;
+    }
+
     /// <summary>
     /// Opens the destination exactly as the public path overload does: at the end of whatever
     /// partial is already there. Used to drive the internal overload with a fake probe without
@@ -216,7 +229,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
             TestContext.Current.CancellationToken);
 
         Assert.Contains("bytes=7-", second.RangeHeaders);
-        Assert.Equal(Content, await File.ReadAllBytesAsync(destination, TestContext.Current.CancellationToken));
+        Assert.Equal(Content, await ReadAllBytesShared(destination, TestContext.Current.CancellationToken));
         Assert.Equal(Content.Length, new FileInfo(destination).Length);
     }
 
@@ -240,7 +253,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
 
         // No range was ever asked for, so the server's answer is the whole file from byte zero.
         Assert.Null(Assert.Single(handler.RangeHeaders));
-        Assert.Equal(Content, await File.ReadAllBytesAsync(destination, TestContext.Current.CancellationToken));
+        Assert.Equal(Content, await ReadAllBytesShared(destination, TestContext.Current.CancellationToken));
         Assert.Equal(Content.Length, new FileInfo(destination).Length);
     }
 
@@ -262,7 +275,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
             TestContext.Current.CancellationToken);
 
         Assert.Contains("bytes=7-", handler.RangeHeaders);
-        Assert.Equal(Content, await File.ReadAllBytesAsync(destination, TestContext.Current.CancellationToken));
+        Assert.Equal(Content, await ReadAllBytesShared(destination, TestContext.Current.CancellationToken));
         Assert.Equal(Content.Length, new FileInfo(destination).Length);
     }
 
@@ -284,7 +297,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
             TestContext.Current.CancellationToken);
 
         Assert.Contains("bytes=15-", handler.RangeHeaders);
-        Assert.Equal(Content, await File.ReadAllBytesAsync(destination, TestContext.Current.CancellationToken));
+        Assert.Equal(Content, await ReadAllBytesShared(destination, TestContext.Current.CancellationToken));
         Assert.Equal(Content.Length, new FileInfo(destination).Length);
     }
 
@@ -335,7 +348,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
             destinationPath: destination,
             freeSpaceProbe: new FakeProbe(Content.Length + Margin));
 
-        Assert.Equal(Content, await File.ReadAllBytesAsync(destination, TestContext.Current.CancellationToken));
+        Assert.Equal(Content, await ReadAllBytesShared(destination, TestContext.Current.CancellationToken));
         Assert.Equal(1f, progress.Last);
     }
 
@@ -359,7 +372,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
             destinationPath: destination,
             freeSpaceProbe: new FakeProbe(1));
 
-        Assert.Equal(Content, await File.ReadAllBytesAsync(destination, TestContext.Current.CancellationToken));
+        Assert.Equal(Content, await ReadAllBytesShared(destination, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -385,7 +398,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
             freeSpaceProbe: new FakeProbe(Content.Length - 7 + Margin));
 
         Assert.Contains("bytes=7-", handler.RangeHeaders);
-        Assert.Equal(Content, await File.ReadAllBytesAsync(destination, TestContext.Current.CancellationToken));
+        Assert.Equal(Content, await ReadAllBytesShared(destination, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -449,6 +462,6 @@ public class DownloadHelperDiskSpaceTests : IDisposable
             progress: null,
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(Content, await File.ReadAllBytesAsync(destination, TestContext.Current.CancellationToken));
+        Assert.Equal(Content, await ReadAllBytesShared(destination, TestContext.Current.CancellationToken));
     }
 }

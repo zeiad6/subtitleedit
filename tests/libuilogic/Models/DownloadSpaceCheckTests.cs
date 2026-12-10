@@ -43,15 +43,15 @@ public class DownloadSpaceCheckTests
     }
 
     [Theory]
-    [InlineData(null, 0, null)]
-    [InlineData(null, 700, null)]
-    [InlineData(0, 0, null)]
-    [InlineData(-5, 0, null)]
-    [InlineData(100, 0, 100)]
-    [InlineData(100, 30, 70)]
-    [InlineData(100, 100, 0)]
-    [InlineData(100, 150, 0)]
-    [InlineData(100, -7, 100)]
+    [InlineData(null, 0L, null)]
+    [InlineData(null, 700L, null)]
+    [InlineData(0L, 0L, null)]
+    [InlineData(-5L, 0L, null)]
+    [InlineData(100L, 0L, 100L)]
+    [InlineData(100L, 30L, 70L)]
+    [InlineData(100L, 100L, 0L)]
+    [InlineData(100L, 150L, 0L)]
+    [InlineData(100L, -7L, 100L)]
     public void ComputeRemainingBytes_SubtractsWhatIsAlreadyOnDisk(long? totalBytes, long onDisk, long? expected)
     {
         Assert.Equal(expected, DownloadSpace.ComputeRemainingBytes(totalBytes, onDisk));
@@ -66,7 +66,7 @@ public class DownloadSpaceCheckTests
 
         Assert.True(check.HasRoom);
         Assert.Equal(500 - 100 + Margin, check.RequiredBytes);
-        Assert.Equal(1000, check.AvailableBytes);
+        Assert.Equal(1000L, check.AvailableBytes);
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public class DownloadSpaceCheckTests
         var check = DownloadSpace.Check("/tmp/model.bin", 500, 500, probe);
 
         Assert.True(check.HasRoom);
-        Assert.Equal(0, check.RequiredBytes);
+        Assert.Equal(0L, check.RequiredBytes);
         Assert.Equal(0, probe.Calls);
     }
 
