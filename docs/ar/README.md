@@ -48,7 +48,7 @@ SE_SCREENSHOTS=1 SE_SCREENSHOT_DIR=/tmp/shots \
 
 ## تنبيه حول التراخيص
 
-بعض النماذج القوية في العربية **غير تجارية**، وأبرزها NLLB-200 وAya Expanse (رخصة
+بعض النماذج الداعمة للعربية **غير تجارية**، وأبرزها NLLB-200 وAya Expanse (رخصة
 CC-BY-NC-4.0). راجع [`MODEL-LICENSES.md`](../../MODEL-LICENSES.md) قبل استخدام النموذج في منتج
 تجاري. ملفات `ffmpeg` و`libmpv` المرفقة مع حزم الإصدار هي GPLv2 وليست MIT، وتفاصيلها في
 [`THIRD-PARTY-NOTICES.md`](../../THIRD-PARTY-NOTICES.md).

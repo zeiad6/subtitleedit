@@ -56,9 +56,11 @@ https://subtitleedit.github.io/subtitleedit/
 
 ---
 
-## 🚀 Automated Builds
-You can find the latest cross-platform builds here:  
-👉 [Releases](https://github.com/SubtitleEdit/subtitleedit/releases)
+## 🚀 Automated builds and releases
+This derivative has **not published a release yet**. Follow validation runs and downloadable CI
+artifacts in [GitHub Actions](https://github.com/zeiad6/subtitleedit/actions). Upstream releases are
+available separately at [SubtitleEdit/subtitleedit releases](https://github.com/SubtitleEdit/subtitleedit/releases);
+they are not releases of this derivative.
 
 ---
 
