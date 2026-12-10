@@ -149,7 +149,7 @@ public class ArabicModelDownloadIntegrityTests : IDisposable
         var f16 = Assert.Single(engine.Models.Where(m => m.Name == "qwen3-asr-0.6b-f16.gguf"));
 
         var url = Assert.Single(f16.Urls);
-        Assert.Equal("https://huggingface.co/cstr/qwen3-asr-0.6b-GGUF/resolve/main/qwen3-asr-0.6b.gguf", url, StringComparison.Ordinal);
+        Assert.Equal("https://huggingface.co/cstr/qwen3-asr-0.6b-GGUF/resolve/main/qwen3-asr-0.6b.gguf", url, StringComparer.Ordinal);
 
         // And it is one of the verified downloads, so it reaches the disk with a digest.
         var entry = ModelManifestCatalog.FindByUrl(url);
@@ -194,7 +194,7 @@ public class ArabicModelDownloadIntegrityTests : IDisposable
         // and one whose engine no longer offers it would verify a download that never happens.
         // The forced aligners are listed too: the shared qwen3-forced-aligner-0.6b is offered
         // through ForcedAlignerModel rather than Models, so it would otherwise be missed.
-        var offered = new[]
+        var offered = new CrispAsrEngineBase[]
         {
             new CrispAsrJais(),
             new CrispAsrCohere(),
@@ -219,7 +219,7 @@ public class ArabicModelDownloadIntegrityTests : IDisposable
         // cohere-transcribe files, the Japanese cohere-asr-ja files and the Japanese
         // qwen3-asr anime fine-tunes are not verified, and must stay that way rather than be
         // pulled in by a broad assertion.
-        var notVerified = new[]
+        var notVerified = new CrispAsrEngineBase[]
         {
             new CrispAsrCohere(),
             new CrispAsrQwen3(),

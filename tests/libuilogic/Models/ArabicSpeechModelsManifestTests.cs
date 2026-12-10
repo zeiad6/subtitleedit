@@ -73,7 +73,7 @@ public class ArabicSpeechModelsManifestTests
         var entry = ModelManifestCatalog.FindByUrl(url);
 
         Assert.NotNull(entry);
-        Assert.Equal(url, entry!.Url, StringComparison.Ordinal);
+        Assert.Equal(url, entry!.Url, StringComparer.Ordinal);
         Assert.True(ModelManifestCatalog.IsVerifiedUrl(url));
     }
 

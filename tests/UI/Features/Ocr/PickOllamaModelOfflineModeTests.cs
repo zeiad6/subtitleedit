@@ -187,10 +187,14 @@ public class PickOllamaModelOfflineModeTests
                     return; // the listener was closed - the test is over
                 }
 
-                using (context)
+                try
                 {
                     Interlocked.Increment(ref _requests);
                     await RespondAsync(context).ConfigureAwait(false);
+                }
+                finally
+                {
+                    context.Response.Close();
                 }
             }
         }
