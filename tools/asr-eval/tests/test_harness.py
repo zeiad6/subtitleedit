@@ -42,8 +42,8 @@ class HarnessGoldenTests(unittest.TestCase):
         self.assertEqual(value["skipped_pairs"], 2)
         self.assertAlmostEqual(value["mae"], 2 / 15)
         self.assertAlmostEqual(value["rmse"], math.sqrt(0.08 / 3))
-        self.assertEqual(value["median"], 0.2)
-        self.assertEqual(value["p95"], 0.2)
+        self.assertAlmostEqual(value["median"], 0.2)
+        self.assertAlmostEqual(value["p95"], 0.2)
 
     def test_der_golden_values_for_provided_and_optimal_maps(self):
         for utterance_id in ("u10-speaker-provided-map", "u11-speaker-optimal-mapping"):

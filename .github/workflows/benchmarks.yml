@@ -60,8 +60,8 @@ jobs:
     timeout-minutes: 120
 
     env:
-      # Full SHA of the baseline half: fetched shallowly by SHA, so no full clone is needed and the
-      # baseline commit is pinned by content, never by a moving branch name.
+      # Full SHA of the baseline half: fetched shallowly from the public upstream by SHA, so no
+      # full clone is needed and the baseline is pinned by content, never a moving branch name.
       BASELINE_COMMIT: 772d63c044f57680aae3cdfb8fa336f1eeba6faf
       # Identical BenchmarkDotNet invocation for all three runs (see the job comment above).
       BDN_FILTER: '*SeConvEndToEndBenchmarks*'
@@ -139,7 +139,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$AB_ROOT"
-          git fetch --no-tags --depth=1 origin "$BASELINE_COMMIT"
+          # `origin` is this fork; the pinned A/B baseline exists in the public
+          # upstream object store and is intentionally not a fork branch tip.
+          git fetch --no-tags --depth=1 https://github.com/SubtitleEdit/subtitleedit.git "$BASELINE_COMMIT"
           git worktree add --detach "$AB_ROOT/baseline" "$BASELINE_COMMIT"
           git -C "$AB_ROOT/baseline" rev-parse HEAD
           git -C "$AB_ROOT/baseline" cat-file -t "$BASELINE_COMMIT"

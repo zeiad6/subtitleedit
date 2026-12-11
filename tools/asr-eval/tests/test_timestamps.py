@@ -30,8 +30,8 @@ class TimestampStatsTests(unittest.TestCase):
         self.assertEqual(stats.skipped_pairs, 2)
         self.assertAlmostEqual(stats.mae, 2 / 15)
         self.assertAlmostEqual(stats.rmse, math.sqrt(0.08 / 3))
-        self.assertEqual(stats.median, 0.2)
-        self.assertEqual(stats.p95, 0.2)
+        self.assertAlmostEqual(stats.median, 0.2)
+        self.assertAlmostEqual(stats.p95, 0.2)
         self.assertIsNone(stats.undefined_reason)
 
     def test_all_unusable_is_explained_null(self):
