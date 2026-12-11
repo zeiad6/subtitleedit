@@ -17,12 +17,12 @@ on:
         default: true
         type: boolean
       is_prerelease:
-        description: 'Pre-release flag — MUST match the build-ui.yml run for the same tag, otherwise the existing release will be flipped'
+        description: 'Pre-release flag for a newly created release only — an existing release keeps its flag, name and body (this run cannot flip or overwrite them)'
         required: true
         default: true
         type: boolean
       release_tag:
-        description: 'Release tag, same value as build-ui.yml (e.g., v5.0.0-beta21). Seconv assets are added to that release; if it does not exist yet, an empty release is created and build-ui.yml will fill in the title/body when it runs.'
+        description: 'Release tag, same value as build-ui.yml (e.g., v5.0.0-beta21). Seconv assets are added to that release. When the release does not exist yet it is created empty and build-ui.yml fills in the title/body when it runs. A standalone dispatch fails if this tag already has a release.'
         required: false
         default: ''
         type: string
@@ -46,13 +46,26 @@ on:
         required: false
         default: ''
         type: string
+      # Set only by build-ui.yml. A reusable call inherits the caller's event name,
+      # so GITHUB_EVENT_NAME cannot distinguish it from a standalone dispatch.
+      source:
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
 
+concurrency:
+  # Same rule as build-ui.yml: never cancel a release run mid-flight; a newer
+  # dispatch of the same ref queues behind the running one.
+  group: release-seconv-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-windows:
     runs-on: windows-latest
+    timeout-minutes: 60
     
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -132,6 +145,7 @@ jobs:
 
   build-macos:
     runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Setup .NET
@@ -203,6 +217,7 @@ jobs:
 
   build-linux:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -285,21 +300,80 @@ jobs:
     if: ${{ inputs.create_release }}
     needs: [build-windows, build-macos, build-linux]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
     
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
+      # One step decides everything about the release this run touches: the effective
+      # tag (explicit release_tag, otherwise v<Se.cs version>), whether a release
+      # for it already exists, and - when it does - that its prerelease flag is
+      # left untouched instead of being flipped by this run.
+      - name: Resolve release identity and state
+        id: release-state
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          CALL_SOURCE: ${{ inputs.source }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version=$(grep -E 'public static string Version.*= "v[0-9]' src/ui/Logic/Config/Se.cs \
+            | sed -n 's/.*"v\([^"]*\)".*/\1/p')
+          if [ -z "$version" ]; then
+            echo "::error::could not read the version from src/ui/Logic/Config/Se.cs"
+            exit 1
+          fi
+          if [ -n "$RELEASE_TAG" ]; then
+            tag=$(printf '%s' "$RELEASE_TAG" | xargs)
+          else
+            tag="v$version"
+          fi
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY"
+          auth="Authorization: Bearer $GITHUB_TOKEN"
+          accept='Accept: application/vnd.github+json'
+          rel_code=$(curl -sS -o release.json -w '%{http_code}' -H "$auth" -H "$accept" \
+            "$api/releases/tags/$tag")
+          if [ "$rel_code" = "200" ]; then
+            exists=true
+          elif [ "$rel_code" = "404" ]; then
+            exists=false
+          else
+            rm -f release.json
+            echo "::error::unexpected status $rel_code looking up the release for tag $tag"
+            exit 1
+          fi
+          # Collision protection: a standalone dispatch (or any other caller) must
+          # never annex an existing release. Only build-ui.yml passes source=build-ui;
+          # its release exists by design because the caller created it first.
+          if [ "${CALL_SOURCE:-standalone}" != "build-ui" ] && [ "$exists" = "true" ]; then
+            rm -f release.json
+            echo "::error::a release for tag $tag already exists - a standalone SeConv run must not add assets to it. Pass an unused release_tag, or run build-ui.yml for this tag."
+            exit 1
+          fi
+          # No flip, no overwrite: an existing release keeps its name, body and
+          # prerelease flag (an empty prerelease input means "leave as is" in
+          # softprops/action-gh-release).
+          if [ "$exists" = "true" ]; then
+            current=$(jq -r '.prerelease' release.json)
+            prerelease_input=""
+            echo "release for $tag exists: prerelease flag left as-is ($current); name and body left as-is."
+          else
+            prerelease_input="${{ inputs.is_prerelease }}"
+            echo "no release for $tag yet: it will be created with prerelease=${{ inputs.is_prerelease }}."
+          fi
+          rm -f release.json
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "exists=$exists"
+            echo "prerelease_input=$prerelease_input"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Generate release tag
         id: tag
-        run: |
-          if [ -n "${{ inputs.release_tag }}" ]; then
-            echo "tag=$(echo '${{ inputs.release_tag }}' | xargs)" >> "$GITHUB_OUTPUT"
-          else
-            timestamp=$(date +"%Y%m%d-%H%M%S")
-            echo "tag=pre-release-${timestamp}" >> "$GITHUB_OUTPUT"
-          fi
+        run: echo "tag=${{ steps.release-state.outputs.tag }}" >> "$GITHUB_OUTPUT"
 
       # Only the seconv artifacts: when this workflow is called from build-ui.yml the run
       # also holds the UI artifacts, and a name shared with one of those (windows-zip-packages
@@ -338,7 +412,10 @@ jobs:
         with:
           tag_name: ${{ steps.tag.outputs.tag }}
           draft: false
-          prerelease: ${{ inputs.is_prerelease }}
+          # Empty when the release already exists (the build-ui.yml caller created
+          # it): the action then leaves the existing prerelease flag, name and body
+          # untouched instead of flipping or overwriting them.
+          prerelease: ${{ steps.release-state.outputs.prerelease_input }}
           files: |
             ./release-assets/SeConv-Windows-x64.zip
             ./release-assets/SeConv-Windows-ARM64.zip

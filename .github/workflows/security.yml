@@ -12,6 +12,12 @@ on:
     # nobody pushes. Monday 04:17 UTC.
     - cron: '17 4 * * 1'
   workflow_dispatch:
+    inputs:
+      dependency_review_base_ref:
+        description: 'Base ref for the manual dependency comparison (head is always the dispatched SHA)'
+        required: true
+        default: 'main'
+        type: string
 
 permissions:
   contents: read
@@ -58,7 +64,7 @@ jobs:
 
   dependency-review:
     name: Dependency review
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -67,11 +73,23 @@ jobs:
       - name: Checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - name: Review dependency changes
+      - name: Review dependency changes (pull request)
+        if: github.event_name == 'pull_request'
         uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
         with:
           fail-on-severity: high
           comment-summary-in-pr: on-failure
+
+      # A release dispatched on a branch or tag has no pull-request payload. The
+      # explicit refs make the same gate reproducible for that exact head SHA;
+      # the default base is main and can be overridden at dispatch time.
+      - name: Review dependency changes (manual release gate)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
+        with:
+          fail-on-severity: high
+          base-ref: ${{ inputs.dependency_review_base_ref }}
+          head-ref: ${{ github.sha }}
 
   actionlint:
     name: Workflow lint

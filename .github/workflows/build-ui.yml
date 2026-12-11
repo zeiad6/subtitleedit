@@ -41,6 +41,13 @@ env:
 permissions:
   contents: read
 
+concurrency:
+  # Releases must never be cancelled mid-run: a cancelled release run can leave a
+  # half-uploaded release and a tag on an unpredictable commit. A newer dispatch
+  # of the same ref queues (pending) instead of cancelling the running one.
+  group: release-ui-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   # A stable release is the one a Flathub build is cut from: the flathub manifest
   # pins a tag and installs the AppStream metainfo from that tagged checkout, so
@@ -51,6 +58,7 @@ jobs:
   # so a stable release cannot get out without the entry.
   verify-metainfo-release-entry:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -69,7 +77,9 @@ jobs:
   # real dependency between the platform builds and the flatpak job — only
   # create-release fans them back together.
   regenerate-flatpak-nuget-sources:
+    needs: guard-release-identity
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -151,6 +161,7 @@ jobs:
   build-linux-flatpak:
     needs: regenerate-flatpak-nuget-sources
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
       options: --privileged
@@ -199,7 +210,9 @@ jobs:
   # Linux runner is the practical way to validate that exact variant per #11800; it
   # does not need a contributor's own Linux machine or Flatpak install.
   regenerate-flathub-nuget-sources:
+    needs: guard-release-identity
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -309,6 +322,7 @@ jobs:
 
   build-linux-flathub:
     needs: regenerate-flathub-nuget-sources
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -363,7 +377,9 @@ jobs:
           overwrite: true
 
   build-windows:
+    needs: guard-release-identity
     runs-on: windows-latest
+    timeout-minutes: 60
     
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -553,7 +569,9 @@ jobs:
   # SubtitleEdit/support-files because osxexperts.net answers HTTP 429 to curl.
   # libmpv + dep tree: extracted from IINA's universal DMG (SHA-256 verified).
   build-macos:
+    needs: guard-release-identity
     runs-on: macos-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -846,7 +864,9 @@ jobs:
           path: ./SubtitleEdit-macOS-${{ matrix.arch_label }}.dmg
           overwrite: true
   build-linux:
+    needs: guard-release-identity
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -946,10 +966,206 @@ jobs:
             ./SubtitleEdit-Linux-x64.tar.gz
             ./SubtitleEdit-Linux-ARM64.tar.gz
 
+  # ---------------------------------------------------------------------------
+  # Fail-fast identity guard: which tag this run would publish to, and is that
+  # tag still free? Read-only (git ref + release lookup with the automatic
+  # token), no release job depends on anything it writes. It runs on every
+  # dispatch so builds can depend on it without disabling the build-only mode
+  # (create_release = false), where the check step is skipped.
+  # ---------------------------------------------------------------------------
+  guard-release-identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.derive.outputs.tag }}
+      version: ${{ steps.derive.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Derive version and effective tag
+        id: derive
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          version=$(grep -E 'public static string Version.*= "v[0-9]' src/ui/Logic/Config/Se.cs \
+            | sed -n 's/.*"v\([^"]*\)".*/\1/p')
+          if [ -z "$version" ]; then
+            echo "::error::could not read the version from src/ui/Logic/Config/Se.cs"
+            exit 1
+          fi
+          # An explicit release_tag wins; otherwise the tag is derived from Se.cs
+          # and is never an arbitrary timestamp.
+          if [ -n "$RELEASE_TAG" ]; then
+            tag=$(printf '%s' "$RELEASE_TAG" | xargs)
+          else
+            tag="v$version"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "effective tag: $tag (Se.cs version $version)"
+
+      # Only meaningful when a release is actually being created.
+      - name: Fail if the tag or its release already exists
+        if: ${{ inputs.create_release }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.derive.outputs.tag }}
+        run: |
+          set -euo pipefail
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY"
+          auth="Authorization: Bearer $GITHUB_TOKEN"
+          accept='Accept: application/vnd.github+json'
+          ref_code=$(curl -sS -o /dev/null -w '%{http_code}' -H "$auth" -H "$accept" \
+            "$api/git/ref/tags/$TAG")
+          if [ "$ref_code" = "200" ]; then
+            echo "::error::git tag $TAG already exists - releasing to it would overwrite the existing tag. Bump the version in src/ui/Logic/Config/Se.cs or pass an unused release_tag."
+            exit 1
+          fi
+          if [ "$ref_code" != "404" ]; then
+            echo "::error::unexpected status $ref_code looking up git ref tags/$TAG"
+            exit 1
+          fi
+          rel_code=$(curl -sS -o /dev/null -w '%{http_code}' -H "$auth" -H "$accept" \
+            "$api/releases/tags/$TAG")
+          if [ "$rel_code" = "200" ]; then
+            echo "::error::a GitHub release for tag $TAG already exists - uploading assets to it would overwrite it. Bump the version in src/ui/Logic/Config/Se.cs or pass an unused release_tag."
+            exit 1
+          fi
+          if [ "$rel_code" != "404" ]; then
+            echo "::error::unexpected status $rel_code looking up the release for $TAG"
+            exit 1
+          fi
+          echo "tag $TAG is free (no git ref, no release)"
+
+  # ---------------------------------------------------------------------------
+  # Mandatory release gate. Nothing is published until every required check for
+  # this exact commit is green: the four Tests shards, all Security workflow jobs,
+  # and the required validation summary. Read-only - checks: read
+  # with the automatic token, no writes, no release step of its own.
+  # A missing or skipped check is not success: it fails with the action needed
+  # to produce it first.
+  # ---------------------------------------------------------------------------
+  release-gate:
+    if: ${{ inputs.create_release }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+    timeout-minutes: 30
+    steps:
+      - name: Require green checks for ${{ github.sha }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY"
+          auth="Authorization: Bearer $GITHUB_TOKEN"
+          sha="$GITHUB_SHA"
+
+          # Check-run names are the `name:` values of the required jobs in the
+          # sibling workflows.
+          required=(
+            'test (libs)'
+            'test (ui-main)'
+            'test (ui-features)'
+            'test (ui-other)'
+            'Workflow lint'
+            'Dependency review'
+            'CodeQL (csharp)'
+            'NuGet vulnerable-package audit'
+            'Trivy filesystem scan'
+            'OSV-Scanner'
+            'Gitleaks secret scan'
+            'validation summary (required)'
+          )
+
+          # Latest check run (highest id) for one name on this commit: prints its
+          # conclusion when completed, its status while running, 'missing' when it
+          # has never run.
+          state_of() {
+            name="$1"
+            body=$(mktemp)
+            code=$(curl -sS -o "$body" -w '%{http_code}' -G -H "$auth" \
+              -H 'Accept: application/vnd.github+json' \
+              --data-urlencode "check_name=$name" -d 'per_page=100' -d 'filter=all' \
+              "$api/commits/$sha/check-runs")
+            if [ "$code" != "200" ]; then
+              rm -f "$body"
+              printf 'api-error:%s\n' "$code"
+              return 0
+            fi
+            count=$(jq '.check_runs | length' "$body")
+            if [ "$count" = "0" ]; then
+              rm -f "$body"
+              printf 'missing\n'
+              return 0
+            fi
+            latest=$(jq -c '[.check_runs[]] | max_by(.id)' "$body")
+            rm -f "$body"
+            status=$(printf '%s' "$latest" | jq -r '.status')
+            if [ "$status" = "completed" ]; then
+              printf '%s\n' "$(printf '%s' "$latest" | jq -r '.conclusion // "no-conclusion"')"
+            else
+              printf '%s\n' "$status"
+            fi
+          }
+
+          # The sibling workflows can be dispatched immediately before this one and
+          # may spend several minutes queued before their check runs even register.
+          # Missing and running checks therefore share one bounded deadline; neither
+          # is treated as success, and a late-registering run is not failed early.
+          completion_deadline=$(( $(date +%s) + 1500 ))
+          while :; do
+            problems=0
+            waiting=()
+            for name in "${required[@]}"; do
+              result=$(state_of "$name")
+              case "$result" in
+                success)
+                  printf 'PASS: %s\n' "$name"
+                  ;;
+                missing)
+                  waiting+=("$name=missing")
+                  ;;
+                queued|in_progress|waiting|requested|pending)
+                  waiting+=("$name=$result")
+                  ;;
+                api-error:*)
+                  printf '::error title=Checks API error::cannot read check runs for %s: %s\n' "$name" "$result"
+                  problems=$((problems + 1))
+                  ;;
+                *)
+                  printf '::error title=Release gate::required check %s concluded %s for %s\n' "$name" "$result" "$sha"
+                  problems=$((problems + 1))
+                  ;;
+              esac
+            done
+            if [ "$problems" -gt 0 ]; then
+              exit 1
+            fi
+            if [ "${#waiting[@]}" -eq 0 ]; then
+              printf 'All required checks are green for %s.\n' "$sha"
+              exit 0
+            fi
+            now=$(date +%s)
+            if [ "$now" -ge "$completion_deadline" ]; then
+              for entry in "${waiting[@]}"; do
+                printf '::error title=Release gate::required check %s has no successful result for %s (state %s). ACTION: run its workflow for this exact commit first (push/pull request where applicable, or workflow_dispatch of Tests, Security and Validation on this ref), wait for green, then re-dispatch the release.\n' "${entry%%=*}" "$sha" "${entry#*=}"
+              done
+              exit 1
+            fi
+            printf 'Waiting on %d check(s): %s\n' "${#waiting[@]}" "${waiting[*]}"
+            sleep 30
+          done
+
   create-release:
     if: ${{ inputs.create_release }}
-    needs: [build-windows, build-macos, build-linux, build-linux-flatpak, verify-metainfo-release-entry]
+    needs: [build-windows, build-macos, build-linux, build-linux-flatpak, verify-metainfo-release-entry, release-gate, guard-release-identity]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write   # create the release and upload assets
       id-token: write   # OIDC token for build provenance attestation
@@ -960,15 +1176,12 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
+      # The tag is decided once, by guard-release-identity (explicit release_tag
+      # when supplied, otherwise v<Se.cs version>), and re-used by call-seconv
+      # below - so the collision guard and the release cannot disagree.
       - name: Generate release tag
         id: tag
-        run: |
-          if [ -n "${{ inputs.release_tag }}" ]; then
-            echo "tag=$(echo '${{ inputs.release_tag }}' | xargs)" >> "$GITHUB_OUTPUT"
-          else
-            timestamp=$(date +"%Y%m%d-%H%M%S")
-            echo "tag=pre-release-${timestamp}" >> "$GITHUB_OUTPUT"
-          fi
+        run: echo "tag=${{ needs.guard-release-identity.outputs.tag }}" >> "$GITHUB_OUTPUT"
 
       - name: Download all artifacts
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
@@ -991,13 +1204,15 @@ jobs:
           echo "Release assets:"
           ls -la ./release-assets/
 
+      # The SBOM describes what actually ships: the release assets directory, not
+      # the whole downloaded-artifacts directory (which also holds the unpublished
+      # publish trees and the regenerated nuget-sources.json files).
       - name: Generate SBOM
         uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
         with:
-          path: ./artifacts
+          path: ./release-assets
           format: spdx-json
           output-file: ./release-assets/SubtitleEdit-${{ steps.tag.outputs.tag }}-sbom.spdx.json
-          artifact-name: sbom-${{ steps.tag.outputs.tag }}
           upload-artifact: false
           upload-release-assets: false
 
@@ -1009,8 +1224,9 @@ jobs:
           find . -maxdepth 1 -type f ! -name 'SHA256SUMS' -printf '%f\n' | sort | xargs sha256sum > SHA256SUMS
           cat SHA256SUMS
 
+      # Provenance for every release, pre-release included: the attestation is
+      # the only link between the shipped bytes and this workflow run.
       - name: Attest build provenance
-        if: ${{ !inputs.is_prerelease }}
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: ./release-assets/*
@@ -1030,6 +1246,8 @@ jobs:
           body: |
             **Build Configuration:** ${{ inputs.build_configuration }}
             **Build Date:** ${{ steps.date.outputs.date }}
+            **Version:** ${{ needs.guard-release-identity.outputs.version }} (tag ${{ steps.tag.outputs.tag }})
+            **Commit:** ${{ github.sha }}
       
             ### Downloads
             - **Windows x64 installer (Inno Setup):** [SubtitleEdit-Windows-x64-Setup.exe](https://github.com/${{ github.repository }}/releases/download/${{ steps.tag.outputs.tag }}/SubtitleEdit-Windows-x64-Setup.exe)
@@ -1040,15 +1258,18 @@ jobs:
             - **Linux x64 (tarball):** [SubtitleEdit-Linux-x64.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ steps.tag.outputs.tag }}/SubtitleEdit-Linux-x64.tar.gz)
             - **Linux ARM64 (tarball, aarch64):** [SubtitleEdit-Linux-ARM64.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ steps.tag.outputs.tag }}/SubtitleEdit-Linux-ARM64.tar.gz)
             - **Linux x64 (Flatpak):** [SubtitleEdit-linux-x64.flatpak](https://github.com/${{ github.repository }}/releases/download/${{ steps.tag.outputs.tag }}/SubtitleEdit-linux-x64.flatpak)
+            - **Checksums:** [SHA256SUMS](https://github.com/${{ github.repository }}/releases/download/${{ steps.tag.outputs.tag }}/SHA256SUMS)
+            - **SBOM (SPDX):** [SubtitleEdit-${{ steps.tag.outputs.tag }}-sbom.spdx.json](https://github.com/${{ github.repository }}/releases/download/${{ steps.tag.outputs.tag }}/SubtitleEdit-${{ steps.tag.outputs.tag }}-sbom.spdx.json)
       
             ### Installation
             1. Read and fix requirements, please see [System Requirements](https://github.com/SubtitleEdit/subtitleedit#-system-requirements)
             2. Download the appropriate package for your platform
             3. Extract the archive (or use installer if available)
-            4. Run the executable (on macOS, the app is signed and notarized by Apple - just drag it to Applications and open it).
+            4. Verify a download with `sha256sum -c SHA256SUMS`.
+            5. macOS: the app is signed and notarized when signing secrets are configured for this workflow; when they are absent the build ships unsigned and the DMG carries `README-macOS.txt` and `fix-unsigned-app.sh`.
       
             ### Change Log
-            See the full [Change Log](https://raw.githubusercontent.com/SubtitleEdit/subtitleedit/refs/heads/main/change-log.txt) for details.
+            See the [Change Log](https://github.com/${{ github.repository }}/blob/${{ steps.tag.outputs.tag }}/CHANGELOG.md) for this release.
 
             *This is an automated build from the GitHub Actions workflow.*
           draft: false
@@ -1066,11 +1287,12 @@ jobs:
             ./release-assets/SubtitleEdit-${{ steps.tag.outputs.tag }}-sbom.spdx.json
 
   call-seconv:
-    needs: [create-release]
+    needs: [create-release, release-gate]
     uses: ./.github/workflows/build-seconv.yml
     with:
       build_configuration: ${{ inputs.build_configuration }}
       create_release: true
       is_prerelease: ${{ inputs.is_prerelease }}
       release_tag: ${{ needs.create-release.outputs.release_tag }}
+      source: build-ui
     secrets: inherit

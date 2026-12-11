@@ -1,8 +1,9 @@
 name: Validation
 
-# Cross-platform build + package + smoke validation for pushes to engineering/** and
-# pull requests. Companion to tests.yml (unit tests, CodeQL / dependency review /
-# workflow lint live in the Security workflow and are owned elsewhere): this file
+# Cross-platform build + package + smoke validation for pushes to main/engineering/**,
+# pull requests, and manual dispatch on the exact ref a release will build. Companion
+# to tests.yml (unit tests; CodeQL / dependency review / workflow lint live in the
+# Security workflow and are owned elsewhere): this file
 # runs no unit tests, no security scans, and nothing that publishes.
 #
 # Rules baked in:
@@ -29,6 +30,7 @@ name: Validation
 on:
   push:
     branches:
+      - main
       - 'engineering/**'
   pull_request:
     branches:
