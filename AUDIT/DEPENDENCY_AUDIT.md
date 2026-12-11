@@ -102,3 +102,9 @@ enable `RestorePackagesWithLockFile` for every project and restore with
 Measured before changes: 7 workflows, only `deploy-docs.yml` declares `permissions:`, actions are
 pinned to major tags (`actions/checkout@v5`), no dependency-review job, no CodeQL, no SBOM, no
 artifact attestations. See SECURITY_AUDIT.md for the remediation applied.
+
+## 7. Current cloud verification
+
+The baseline above is historical. On `2b642c4eb5`, [Security run 48725267965](https://github.com/zeiad6/subtitleedit/actions/runs/48725267965) confirmed success for dependency review, NuGet direct/transitive vulnerability audit, Trivy filesystem scan, OSV-Scanner, CodeQL and workflow lint. Machine-readable reports are uploaded as run artifacts. Gitleaks remains red for one historical Google Lens credential and is documented separately; it is not converted into a dependency-scan failure or suppressed.
+
+No blanket dependency upgrade was made. `BenchmarkDotNet` 0.15.8 is used by the A/B workflow; `tools/asr-eval` uses only Python's standard library and adds no package dependency. The lockfile limitation in §5 remains: only `src/ui/packages.lock.json` exists, so full solution-wide locked restore is not claimed.

@@ -1,5 +1,10 @@
 # Implementation Plan and Honest Status
 
+> **Historical local-baseline document (2026-12-07).** Current status and cloud run links are in
+> `IMPLEMENTATION_STATUS.md`; the final stage report is `FINAL_ENGINEERING_REPORT.md`. Statements
+> below such as “nothing is pushed”, “Windows not verifiable”, test counts, and “not wired” describe
+> that earlier snapshot only. They must not be read as the current branch state.
+
 This file answers one question: of everything the brief asked for, what is actually done, what is
 still open, and what cannot be done on this machine. It is written to be checked, not believed —
 every "done" line points at a file or a command result.

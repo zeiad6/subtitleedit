@@ -9,6 +9,7 @@ command-line batch converter.
 [![Tests](https://github.com/zeiad6/subtitleedit/actions/workflows/tests.yml/badge.svg?branch=engineering%2Farabic-offline-hardening-ui-completion)](https://github.com/zeiad6/subtitleedit/actions/workflows/tests.yml)
 [![Security](https://github.com/zeiad6/subtitleedit/actions/workflows/security.yml/badge.svg?branch=engineering%2Farabic-offline-hardening-ui-completion)](https://github.com/zeiad6/subtitleedit/actions/workflows/security.yml)
 [![Validation](https://github.com/zeiad6/subtitleedit/actions/workflows/validation.yml/badge.svg?branch=engineering%2Farabic-offline-hardening-ui-completion)](https://github.com/zeiad6/subtitleedit/actions/workflows/validation.yml)
+[![ASR evaluation](https://github.com/zeiad6/subtitleedit/actions/workflows/asr-eval.yml/badge.svg?branch=engineering%2Farabic-offline-hardening-ui-completion)](https://github.com/zeiad6/subtitleedit/actions/workflows/asr-eval.yml)
 
 ---
 
@@ -19,16 +20,16 @@ use. Everything upstream still works; the additions are:
 
 | Addition | State |
 |---|---|
-| **Arabic UI, complete** | 5,450 / 5,450 strings, placeholders aligned; a test fails the build if it drifts |
+| **Arabic UI, complete** | 5,452 / 5,452 strings, placeholders aligned; a test fails the build if it drifts |
 | **Offline mode, on by default** | blocks every request that would leave the machine, except loopback, so local model servers keep working |
-| **Verified model-install layer** | manifest validation + resumable, SHA-256-verified installs (`src/libuilogic/Models`); selected legacy downloaders also enforce pinned hashes, with full wiring still open |
+| **Verified model-install layer** | resumable, SHA-256/size-verified installs (`src/libuilogic/Models`), 14 ASR/aligner manifest entries, and pinned archive checks for CrispASR/CrispEmbed/Qwen3; universal legacy migration remains open |
 | **Hardened CI** | least-privilege permissions, all actions pinned to commit SHAs, SBOM, `SHA256SUMS`, build-provenance attestation |
 | **Security workflows** | CodeQL (security-extended) on PRs and weekly; dependency review fails on high severity; Dependabot |
 | **Licensing** | `COPYRIGHT.md`, `THIRD-PARTY-NOTICES.md`, `MODEL-LICENSES.md` — including the non-commercial model flags |
 
 The audit that backs those claims, including what could **not** be verified on this machine, is in
 [`AUDIT/`](AUDIT/): architecture, dependency and security audits, feature matrix, performance
-baseline, platform compatibility, and an honest implementation plan.
+baseline, platform compatibility, and the [current engineering status](AUDIT/IMPLEMENTATION_STATUS.md) with run-specific evidence.
 
 ### Actual Arabic UI captures
 
@@ -60,6 +61,10 @@ made anywhere in this repository.
 When offline mode is on, a cloud engine fails immediately with a message naming the blocked host
 instead of hanging on a timeout. Turn it off in **Options → Settings → General** when you do want to
 use a cloud provider.
+
+### Reproducible ASR evaluation
+
+`tools/asr-eval` computes strict and normalized WER/CER, timestamp error and DER from existing reference/hypothesis JSON, using only Python's standard library. The scoring suite and golden fixture run in GitHub Actions. This is evaluation tooling, **not** a completed model benchmark: real Arabic accuracy, RTF, RAM/VRAM and GPU results remain unmeasured, and no model leaderboard is claimed. See [`AUDIT/ASR_BENCHMARKS.md`](AUDIT/ASR_BENCHMARKS.md) for the licensed-data protocol and blockers.
 
 ---
 

@@ -69,14 +69,14 @@ on this host (see PERFORMANCE_BASELINE.md), so no claim is made.
 | CrispEmbed | local embedding model |
 | llama.cpp vision | local GGUF |
 | Ollama vision | local or remote host (now gated) |
-| Google Lens | online; blocked by offline mode |
+| Google Lens | online; blocked by offline mode; requires the user's own API key, never a compiled-in key |
 | Binary OCR + nOCR | built-in, training-based |
 
 ## 6. Arabic
 
 | Item | Before this work | After |
 |---|---|---|
-| UI strings in `Arabic.json` | 5,316 / 5,450 | **5,450 / 5,450** |
+| UI strings in `Arabic.json` | 5,316 / 5,450 at the original audit | **5,452 / 5,452** |
 | Placeholder parity | several `{0}` mismatches | **0 mismatches** |
 | Automated gate | none | `tests/UI/.../ArabicTranslationCoverageTests.cs`, 3 tests, passing |
 | RTL layout | present upstream (`RightToLeftMode`, `fix-rtl` burn-in effect) | unchanged; verified visually in a real X11 session (`docs/screenshots/arabic-main-x11.png`) and in the headless render |
@@ -94,7 +94,7 @@ drifting back to 98%.
 | Enforcement | `OfflineModeHttpClientHandler` wraps the single handler factory every `HttpClient` in the app and every DI-registered download/translate/update client uses; `LegacyDownloader` checks explicitly because WebRequest bypasses handlers; `seconv` Ollama OCR, `seconv` `--ocr-url` and the UI llama.cpp OCR client use the guarded handler; the embedded CrispEmbed client is guarded too even though it is loopback-only |
 | Loopback | exempt only for actual loopback destinations (127.0.0.0/8, ::1, localhost) so local model servers keep working; wildcard bind addresses `0.0.0.0` and `[::]` are not exempt |
 | Failure mode | `OfflineModeException` naming the host, not a silent timeout |
-| Tests | 12 in `tests/libuilogic/Http/OfflineModeTests.cs` |
+| Tests | `tests/libuilogic/Http/OfflineModeTests.cs` plus redirect, guarded-client and wildcard-address suites; run in the four-shard Tests workflow |
 
 ## 8. Model management (new)
 
@@ -102,8 +102,8 @@ drifting back to 98%.
 |---|---|
 | Manifest format | `ModelManifest` / `ModelManifestEntry`: id charset + path containment, mandatory 64-hex SHA-256, https-only (loopback allowed), duplicate ids rejected, non-commercial licence flagged |
 | Installer | `ModelStore`: resumable `download.part`, `Range` request, restart when the server answers 200, SHA-256 verification, atomic rename, `model.json` metadata, verify/delete/disk-usage |
-| Tests | 19 in `tests/libuilogic/Models/ModelStoreTests.cs` |
-| Wired into the existing per-engine downloaders | **no** — tracked in IMPLEMENTATION_PLAN.md; the old TOFU path still runs the UI |
+| Tests | `ModelStoreTests`, manifest and disk-space suites in `tests/libuilogic`; controlled engine-archive rejection tests in `tests/UI/Logic/Download` |
+| Wired into the existing per-engine downloaders | **partial** — 14 verified ASR/aligner manifest entries; CrispASR, CrispEmbed and Qwen3 ASR.cpp archives verify pinned hashes. Universal `ModelStore` migration is not claimed |
 
 ## 9. Not present, and not claimed
 

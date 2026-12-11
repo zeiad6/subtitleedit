@@ -58,14 +58,14 @@ commercial release must not make one of those the default.
 licence string (`NC`, `non-commercial`, `cc-by-nc`, …). `ModelManifest` rejects duplicate ids and
 invalid hashes; `ModelStore` verifies the SHA-256 before the file becomes usable.
 
-What is **not** done yet:
+Current coverage and limits:
 
-- the flag is not shown in the download UI,
-- a non-commercial model is not blocked when the build is commercial,
-- no per-engine `models.json` manifests are published yet.
+- `src/libuilogic/Models/ArabicSpeechModels.json` records 14 ASR/aligner entries with license IDs and license URLs; this is a verified subset, not a manifest for every engine.
+- the non-commercial flag is not consistently shown in every legacy download UI,
+- a non-commercial model is not automatically blocked when the build is commercial,
+- most legacy engines still need their own reviewed manifest and license mapping.
 
-These are tracked in `AUDIT/IMPLEMENTATION_PLAN.md` §3.2. Until they land, the licence of a model is
-visible on its Hugging Face page and nowhere else, which is exactly the gap the flag exists to close.
+The remaining work is tracked in `AUDIT/IMPLEMENTATION_STATUS.md`. For models without an entry, the license is visible on the publisher's page rather than in a unified application registry; no universal coverage is claimed.
 
 ## 3. Licence-clean candidates for a commercial, Arabic-first build
 

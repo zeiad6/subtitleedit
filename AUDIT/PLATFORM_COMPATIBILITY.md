@@ -256,3 +256,22 @@ These are read from the code and the workflow, not from a run:
 
 The bundled ffmpeg/libmpv builds are **GPLv2**, which is why the distribution is not purely MIT.
 See `THIRD-PARTY-NOTICES.md` and `MODEL-LICENSES.md`.
+
+## 7. GitHub-hosted cross-platform validation (current)
+
+The local-only limitations above are historical and must not be used to erase newer cloud evidence. On `2b642c4eb5`, [Validation run 48725268011](https://github.com/zeiad6/subtitleedit/actions/runs/48725268011) succeeded.
+
+| Leg | Validation performed | Result |
+|---|---|---|
+| Linux x64 | Whole-solution build, self-contained UI/SeConv publish, SeConv conversion, 45-second UI smoke under Xvfb, packages | Success |
+| Linux ARM64 | Native ARM64 publish, SeConv conversion, 45-second UI smoke under Xvfb, packages | Success |
+| Windows x64 | Publish, PE architecture assertion, UI/SeConv runtime smoke, packages | Success |
+| Windows ARM64 | Cross-publish and PE architecture assertion; **build-only**, not executed on the x64 host | Success as build-only |
+| macOS ARM64 | Publish, Mach-O architecture assertion, runtime smoke, packages | Success |
+| macOS x64 | Cross-publish and architecture/package validation; **build-only**, not executed on the ARM64 host | Success as build-only |
+
+The artifact-validation job downloaded all 12 UI/SeConv packages and verified archive integrity, staged `LICENSE`, absence of PDB and `libse.xml`, single-file executable presence, SHA256SUMS and an SPDX SBOM. `validation-summary (required)` also passed.
+
+The first Linux attempts failed before 45 seconds with `X11PlatformOptions.RenderingMode has a value of "Glx, Egl", but no options were applied`. `src/ui/Program.cs` now uses `Glx, Egl, Software`, preserving OpenGL preference for mpv while allowing Skia's framebuffer on headless/minimal X11. Both Linux smoke legs then passed. This CI issue is distinct from the local PRoot llvmpipe SIGILL documented above; no attempt was made to “fix” that host JIT fault.
+
+Windows/macOS package and runtime success does not prove code signing/notarization. Those require the release secrets and a release-owner run.

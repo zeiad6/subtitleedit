@@ -145,3 +145,88 @@ Host: Ubuntu 26.04 PRoot, **aarch64**, 10 GB RAM, .NET SDK 10.0.404 installed by
 this audit. `dotnet restore SubtitleEdit.sln` completed; solution build and test
 results are recorded in PERFORMANCE_BASELINE.md. Windows/macOS runtime behaviour
 and packaging were **not** executed here and are marked accordingly everywhere.
+
+## 10. Derivative architecture and measured CI topology (current)
+
+The original project boundaries remain unchanged. The derivative adds narrow gates rather than a second application shell. English and Arabic now have 5,452 leaf UI strings; the 14-entry Arabic ASR/aligner manifest is a verified subset, not a universal model registry.
+
+There are 11 workflows: `tests.yml`, `validation.yml`, `security.yml`, `asr-eval.yml`, `benchmarks.yml`, `build-ui.yml`, `build-seconv.yml`, `build-flatpak.yml`, `publish-nuget.yml`, `deploy-docs.yml` and `stale.yml`. Release workflows are manual and now require exact-commit checks; validation and ASR scoring run automatically on the engineering branch and pull requests.
+
+### System and project dependencies
+
+```mermaid
+flowchart LR
+    User[User / Arabic RTL UI] --> UI[src/ui / Avalonia]
+    CLIUser[Batch user] --> CLI[src/seconv]
+    UI --> Logic[src/libuilogic]
+    CLI --> Logic
+    Logic --> Core[src/libse / 429 formats]
+    UI --> Models[Model manifests + verified downloads]
+    CLI --> Models
+    Logic --> Offline[Offline HTTP handler / loopback exemption]
+    Models --> Offline
+```
+
+### Configurable ASR pipeline (existing engines plus evaluation)
+
+```mermaid
+flowchart TD
+    Audio[Audio input] --> Analyze[Decode and audio analysis]
+    Analyze --> Choice{Engine and model selected}
+    Choice --> Local[Local ASR / loopback server]
+    Choice --> Cloud[Optional cloud ASR — offline mode must be disabled]
+    Local --> Hypothesis[Raw transcript + timings]
+    Cloud --> Hypothesis
+    Hypothesis --> Align[Alignment / diarization / subtitle cues]
+    Align --> Review[User review and edit]
+    Hypothesis --> Eval[Reference/hypothesis JSON]
+    Eval --> Metrics[Strict + normalized WER/CER, timestamps, DER]
+    Metrics --> Artifacts[Canonical JSON evidence — not a model claim by itself]
+```
+
+### Model management
+
+```mermaid
+flowchart TD
+    Manifest[Publisher URL + SHA-256 + size + license] --> Resume[Resume .part with Range]
+    Resume --> Gate{200/206, Content-Range and free space valid?}
+    Gate -->|no| Restart[Clean restart or explicit failure]
+    Gate -->|yes| Download[Write partial bytes]
+    Download --> Verify{Hash and declared size match?}
+    Verify -->|no| Delete[Delete partial file / report integrity failure]
+    Verify -->|yes| Publish[Atomic publication + metadata]
+    Publish --> Recheck[Installed-file revalidation detects later tampering]
+```
+
+### Audio preprocessing and review boundaries
+
+```mermaid
+flowchart LR
+    Input[Original media] --> Optional{Optional preprocessing enabled?}
+    Optional -->|no| Clean[Clean-audio control]
+    Optional -->|yes| Pre[VAD / normalization / separation as configured]
+    Clean --> ASR[Same pinned ASR configuration]
+    Pre --> ASR
+    ASR --> Raw[Preserve raw hypotheses]
+    Raw --> Quality[Quality comparison only with an explicit rule]
+    Quality --> Manual[Manual correction remains authoritative]
+```
+
+### Build and release pipeline
+
+```mermaid
+flowchart TD
+    Commit[Exact commit] --> Tests[Four Tests shards]
+    Commit --> Security[CodeQL, dependency, lint, NuGet, Trivy, OSV, Gitleaks]
+    Commit --> Validation[Cross-platform build, smoke, packages]
+    Commit --> ASR[ASR scoring tests]
+    Tests --> Gate{All required checks green?}
+    Security --> Gate
+    Validation --> Gate
+    Gate -->|no| Stop[No release]
+    Gate -->|yes| Package[Release packages + SHA256SUMS + SBOM]
+    Package --> Provenance[Build provenance attestation]
+    Provenance --> Owner[Human release-owner decision]
+```
+
+The current execution status and run links are maintained in `IMPLEMENTATION_STATUS.md`, not inferred from these diagrams.
