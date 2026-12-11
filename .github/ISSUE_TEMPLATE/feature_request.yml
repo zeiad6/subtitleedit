@@ -1,0 +1,65 @@
+name: Feature request
+description: Propose a capability the app does not have.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A request is more likely to be accepted when it names the workflow it unblocks, not just
+        the widget it adds. If the feature already exists behind an option, say which option you
+        tried.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and where does the current version stop you?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour
+      description: What should the app do instead? A sketch or a mock-up is welcome.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Another tool that does it, a workaround you use today, or a smaller change that would also unblock you.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Subtitle editing / grid
+        - File formats
+        - Sync / timing
+        - Translation
+        - Speech to text
+        - Text to speech
+        - OCR / image import
+        - Video / burn-in
+        - Command line (seconv)
+        - Accessibility
+        - Packaging / platform
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Constraints
+      options:
+        - label: This can work fully offline (no user file leaves the machine).
+          required: false
+        - label: I am willing to test a build.
+          required: false

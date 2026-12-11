@@ -159,9 +159,10 @@ public sealed class NOcrTrainer
             nikseBitmap.MakeTwoColor(TwoColorThreshold);
             nikseBitmap.CropTop(0, new SKColor(0, 0, 0, 0));
             var list = NikseBitmapImageSplitter2.SplitBitmapToLettersNew(nikseBitmap, PixelsAreSpace, false, false, MinLineHeight, false);
-            if (list.Count == 3 && list[2].NikseBitmap != null)
+            var glyphs = list.Where(p => p.NikseBitmap != null).ToList();
+            if (glyphs.Count == 2)
             {
-                result[text] = list[2].NikseBitmap!;
+                result[text] = glyphs[1].NikseBitmap!;
             }
         }
 
@@ -183,10 +184,21 @@ public sealed class NOcrTrainer
         nikseBitmap.CropTop(0, new SKColor(0, 0, 0, 0));
         var list = NikseBitmapImageSplitter2.SplitBitmapToLettersNew(nikseBitmap, PixelsAreSpace, false, false, MinLineHeight, false);
 
-        // Expected: [H][space][target...]
-        if (list.Count == 3 && list[2].NikseBitmap != null)
+        // Expected: [H][space][target...], with optional leading items before H.
+        var hIndex = list.FindIndex(p => p.NikseBitmap != null);
+        if (hIndex < 0)
         {
-            var item = list[2];
+            return false;
+        }
+
+        var targetStart = hIndex + 2;
+        var relevantCount = list.Count - hIndex;
+        if (relevantCount == 3 &&
+            list[hIndex + 1].NikseBitmap == null &&
+            targetStart < list.Count &&
+            list[targetStart].NikseBitmap != null)
+        {
+            var item = list[targetStart];
             // A degree sign or "º" only matches above the baseline (NOcrDb.FitsBaselinePlacement),
             // and the lone "H" here gives the matcher no placement of its own.
             var placement = NOcrDb.IsRaisedRing(text) ? NOcrDb.BaselinePlacement.AboveBaseline : NOcrDb.BaselinePlacement.Unknown;
@@ -234,15 +246,15 @@ public sealed class NOcrTrainer
         // Multi-part glyphs (e.g. ", %, ?) - train as an expanded character spanning all parts.
         // Merged letter combinations are only trained when they render as one connected glyph
         // (same as SE4); separate glyphs are already covered by the single characters.
-        if (!isMerged && list.Count is 4 or 5 && CanBeMultiPart(text))
+        if (!isMerged && relevantCount is 4 or 5 && CanBeMultiPart(text))
         {
-            var group = ExpandedOcrGroup.Create(nikseBitmap, list, 2, list.Count - 2);
+            var group = ExpandedOcrGroup.Create(nikseBitmap, list, targetStart, list.Count - targetStart);
             if (group == null)
             {
                 return false;
             }
 
-            var existing = db.GetMatchExpanded(nikseBitmap, list[2], 2, list);
+            var existing = db.GetMatchExpanded(nikseBitmap, list[targetStart], targetStart, list);
             if (existing != null && existing.Text == text)
             {
                 return false;
@@ -251,7 +263,7 @@ public sealed class NOcrTrainer
             var nOcrChar = group.CreateNOcrChar();
             nOcrChar.Text = text;
             nOcrChar.Italic = italic;
-            var segments = settings.NumberOfLineSegments + (list.Count == 5 ? 10 : 5);
+            var segments = settings.NumberOfLineSegments + (relevantCount == 5 ? 10 : 5);
             NOcrChar.GenerateLineSegments(segments, false, nOcrChar, group.PreviewBitmap, settings.LineSegmentAlgorithm, random);
             db.Add(nOcrChar);
             return true;

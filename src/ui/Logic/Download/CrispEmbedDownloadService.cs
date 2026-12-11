@@ -42,26 +42,35 @@ public class CrispEmbedDownloadService : ICrispEmbedDownloadService
     public async Task DownloadEngine(Stream stream, IProgress<float>? progress, CancellationToken cancellationToken)
     {
         await DownloadHelper.DownloadFileAsync(_httpClient, GetUrl(), stream, progress, cancellationToken);
+        await DownloadHashManager.VerifyDownloadAsync(
+            stream,
+            DownloadHashManager.ResolveCrispEmbedKey(OperatingSystem.IsWindows() ? "vulkan" : null),
+            "CrispEmbed",
+            cancellationToken);
     }
 
     public async Task DownloadEngineWindowsCuda(Stream stream, IProgress<float>? progress, CancellationToken cancellationToken)
     {
         await DownloadHelper.DownloadFileAsync(_httpClient, WindowsCudaUrl, stream, progress, cancellationToken);
+        await DownloadHashManager.VerifyDownloadAsync(stream, DownloadHashManager.CrispEmbed.WindowsCuda, "CrispEmbed", cancellationToken);
     }
 
     public async Task DownloadEngineWindowsVulkan(Stream stream, IProgress<float>? progress, CancellationToken cancellationToken)
     {
         await DownloadHelper.DownloadFileAsync(_httpClient, WindowsVulkanUrl, stream, progress, cancellationToken);
+        await DownloadHashManager.VerifyDownloadAsync(stream, DownloadHashManager.CrispEmbed.WindowsVulkan, "CrispEmbed", cancellationToken);
     }
 
     public async Task DownloadEngineWindowsCpu(Stream stream, IProgress<float>? progress, CancellationToken cancellationToken)
     {
         await DownloadHelper.DownloadFileAsync(_httpClient, WindowsCpuUrl, stream, progress, cancellationToken);
+        await DownloadHashManager.VerifyDownloadAsync(stream, DownloadHashManager.CrispEmbed.WindowsCpu, "CrispEmbed", cancellationToken);
     }
 
     public async Task DownloadEngineLinuxCuda(Stream stream, IProgress<float>? progress, CancellationToken cancellationToken)
     {
         await DownloadHelper.DownloadFileAsync(_httpClient, LinuxCudaUrl, stream, progress, cancellationToken);
+        await DownloadHashManager.VerifyDownloadAsync(stream, DownloadHashManager.CrispEmbed.LinuxCuda, "CrispEmbed", cancellationToken);
     }
 
     public async Task DownloadModel(string url, string destinationFileName, IProgress<float>? progress, CancellationToken cancellationToken)

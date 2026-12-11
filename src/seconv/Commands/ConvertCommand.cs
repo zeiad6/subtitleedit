@@ -517,6 +517,14 @@ internal sealed class ConvertCommand : AsyncCommand<ConvertCommand.Settings>
     {
         try
         {
+            // A token handed to us by the caller (Spectre's CommandApp.Run(args, token) passes
+            // it straight here) must stop the run the way Ctrl+C does, not be ignored: link it
+            // into the static source the converter polls, so a host cancellation lands on the
+            // same flags, the same "stop between files" points and the same exit code. On the
+            // CLI path the token already is CliCancellation.Token, so this links nothing and
+            // changes nothing there.
+            using var hostCancellation = CliCancellation.LinkHostToken(cancellationToken);
+
             // --json implies the same per-file silence as --quiet, but adds a final
             // JSON document. Header + parameter table are suppressed in both modes.
             var silent = settings.Quiet || settings.Json;

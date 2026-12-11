@@ -382,6 +382,8 @@ public class OcrWindow : Window
                     .WithWidth(100)
                     .WithMarginRight(10)
                     .BindIsEnabled(vm, nameof(OcrViewModel.IsOcrRunning), InverseBooleanConverter.Instance),
+                MakeEngineLabel(vm, Se.Language.General.ApiKey, nameof(vm.IsGoogleLensVisible)),
+                MakeApiKeyBox(vm, nameof(vm.GoogleLensApiKey), nameof(vm.IsGoogleLensVisible)),
 
                 // Paddle OCR settings
                 MakeEngineLabel(vm, Se.Language.General.Language, nameof(vm.IsPaddleOcrVisible)),

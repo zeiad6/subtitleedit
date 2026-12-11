@@ -4975,6 +4975,8 @@
     "updateCrispEmbedDetailsQuestion": "A newer version of CrispEmbed is available.\n\nDownload it now?",
     "mistralApiKeyMissing": "Mistral API key missing",
     "mistralApiKeyMessage": "You must enter a valid Mistral API key.\n\nGet your API key from https://mistral.ai/",
+    "googleLensApiKeyMissing": "Google Lens API key missing",
+    "googleLensApiKeyMessage": "You must enter your own Google Lens API key.\n\nCreate one in the Google Cloud console (https://console.cloud.google.com/apis/credentials) and enter it in the OCR window next to the Google Lens language.",
     "tesseractOcrFailedX": "Tesseract OCR failed:\n\n{0}",
     "ollamaOcrFailedXYZ": "Ollama OCR failed (model \"{0}\" at {1}):\n\n{2}",
     "llamaCppOcrFailedXYZ": "llama.cpp OCR failed (model \"{0}\" at {1}):\n\n{2}",

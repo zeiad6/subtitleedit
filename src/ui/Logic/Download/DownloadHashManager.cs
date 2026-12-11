@@ -517,6 +517,9 @@ public static class DownloadHashManager
             [LibVlc.WindowsX64] = "https://get.videolan.org/vlc/3.0.24/win64/vlc-3.0.24-win64.7z",
             [LibVlc.WindowsX86] = "https://get.videolan.org/vlc/3.0.24/win32/vlc-3.0.24-win32.7z",
             [LibVlc.MacOsX64] = "https://github.com/SubtitleEdit/support-files/releases/download/vlc3/libvlc-osx64.7z",
+            [WhisperX.Windows] = "https://github.com/SubtitleEdit/support-files/releases/download/whisperx-standalone-103/whisperx-standalone-windows-x64.7z",
+            [WhisperX.MacArm64] = "https://github.com/SubtitleEdit/support-files/releases/download/whisperx-standalone-103/whisperx-standalone-macos-arm64.7z",
+            [WhisperX.LinuxX64] = "https://github.com/SubtitleEdit/support-files/releases/download/whisperx-standalone-103/whisperx-standalone-linux-x64.7z",
         };
 
     // For each key, hashes are ordered newest-first. Index 0 is the latest known release.

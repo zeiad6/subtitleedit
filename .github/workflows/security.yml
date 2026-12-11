@@ -1,0 +1,373 @@
+name: Security
+
+# Every push and pull request gets a CodeQL analysis, and pull requests that touch a
+# dependency manifest get a dependency-review gate. Both are `contents: read` jobs.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  schedule:
+    # Weekly, so a new advisory against a dependency we already ship is caught even when
+    # nobody pushes. Monday 04:17 UTC.
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      dependency_review_base_ref:
+        description: 'Base ref for the manual dependency comparison (head is always the dispatched SHA)'
+        required: true
+        default: 'main'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # upload the SARIF results to the code scanning dashboard
+      actions: read            # CodeQL reads workflow metadata for the analysis
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: csharp
+            build-mode: manual
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended
+
+      - name: Build
+        run: |
+          dotnet restore SubtitleEdit.sln
+          dotnet build SubtitleEdit.sln -c Release --no-restore
+
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
+        with:
+          category: '/language:${{ matrix.language }}'
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write   # comment the summary on the pull request
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Review dependency changes (pull request)
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: on-failure
+
+      # A release dispatched on a branch or tag has no pull-request payload. The
+      # explicit refs make the same gate reproducible for that exact head SHA;
+      # the default base is main and can be overridden at dispatch time.
+      - name: Review dependency changes (manual release gate)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
+        with:
+          fail-on-severity: high
+          base-ref: ${{ inputs.dependency_review_base_ref }}
+          head-ref: ${{ github.sha }}
+
+  actionlint:
+    name: Workflow lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      # Pinned by tag *and* digest: a retagged image cannot change what runs here. The
+      # image bundles shellcheck and pyflakes, so shell steps are linted too.
+      - name: Run actionlint
+        run: |
+          docker run --rm \
+            -v "$PWD:/repo" -w /repo \
+            rhysd/actionlint:1.7.7@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9
+
+  # NuGet's own advisory database, over the whole solution and both direct and transitive
+  # packages. CodeQL and dependency-review stay unchanged: CodeQL owns C# static analysis
+  # and dependency-review gates the NuGet diff on a pull request, so this job covers the
+  # advisories that are already in the tree on every other run instead.
+  nuget-audit:
+    name: NuGet vulnerable-package audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+
+      # Machine-readable report. `--include-transitive` is not the default, and
+      # `--output-version 1` pins the document shape so a future SDK that adds version 2
+      # cannot silently change the artifact's field names. `set -o pipefail` keeps a
+      # non-zero exit of the command visible through `tee`, so a failing audit cannot be
+      # written as a pass.
+      - name: NuGet vulnerability report (JSON)
+        run: |
+          set -euo pipefail
+          dotnet list SubtitleEdit.sln package --vulnerable --include-transitive \
+            --format json --output-version 1 | tee nuget-vulnerability-audit.json
+
+      # The same audit as console output, so a reader sees the advisories without parsing
+      # JSON. Runs after a failure too, so a red run still uploads its report.
+      - name: NuGet vulnerability report (console)
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          dotnet list SubtitleEdit.sln package --vulnerable --include-transitive \
+            | tee nuget-vulnerability-audit.txt
+
+      # Uploaded on every run - red ones included - so the report is never lost to whichever
+      # step failed.
+      - name: Upload NuGet audit reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: nuget-vulnerability-audit
+          path: |
+            nuget-vulnerability-audit.json
+            nuget-vulnerability-audit.txt
+          if-no-files-found: error
+
+      # The gate. NuGet raises NU1901..NU1904 for every advisory its audit finds, plus NU1900
+      # when it cannot reach a source and NU1905 when a source serves no vulnerability data,
+      # so promoting exactly those codes to errors fails this job on any reported
+      # vulnerability and - importantly - never on a broken audit.
+      #
+      # `AuditPipeline` is the documented hook that lets a repository opt its own
+      # `Directory.Build.props` into an audit-only pipeline. This change touches no product
+      # file, so the promotion is passed here rather than left to a snippet that does not
+      # exist yet. `--force` discards the no-op restore the two report steps above already
+      # produced, so the audit really runs again instead of being skipped as up to date, and
+      # `NuGetAuditMode=all` makes the restore audit transitive for every project - the
+      # default is `direct` for anything below net10.0, which would silently miss half the
+      # solution.
+      - name: Fail on any reported vulnerability
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          dotnet restore SubtitleEdit.sln --force -p:AuditPipeline=true -p:NuGetAuditMode=all \
+            -p:WarningsAsErrors="NU1900%3BNU1901%3BNU1902%3BNU1903%3BNU1904%3BNU1905"
+
+  # Trivy over the working tree: vulnerabilities, secrets and misconfigurations in one run.
+  # The SARIF copy goes to the code scanning dashboard, which is the only reason this job
+  # holds `security-events: write`.
+  trivy-fs:
+    name: Trivy filesystem scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write   # only the upload-sarif step below needs this
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      # Docker Hub image pinned by the digest of its manifest list, so neither the tag nor
+      # the image can be swapped under this job. `fs` walks the working tree and skips .git
+      # itself (Trivy's defaultSkipDirs), so history belongs to gitleaks, not here. One run,
+      # one format: Trivy accepts a single `--format` per invocation, which is why the two
+      # renderings below come from `trivy convert` instead of a second scan.
+      #
+      # `--exit-code 1` is the whole failure policy and it is not a filter: Trivy's
+      # Results.Failed() is true for vulnerabilities, for misconfigurations whose status is
+      # failure, and for secrets, so any HIGH or CRITICAL finding of any of those three
+      # kinds fails the job. The report file is written before the exit code is evaluated,
+      # so a failing scan still leaves its evidence behind.
+      - name: Trivy scan (JSON)
+        run: |
+          set -euo pipefail
+          mkdir -p "${{ runner.temp }}/trivy-cache"
+          docker run --rm \
+            -v "$PWD:/repo" \
+            -v "${{ runner.temp }}/trivy-cache:/cache" \
+            -e TRIVY_CACHE_DIR=/cache \
+            aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            fs /repo \
+              --scanners vuln,secret,misconfig \
+              --severity HIGH,CRITICAL \
+              --format json \
+              --output /repo/trivy-fs-raw.json \
+              --exit-code 1 \
+              --timeout 15m
+
+      # This step is the reason the redaction below is not optional. Trivy does NOT redact:
+      # its SARIF writer copies finding.Match into the message, help, helpMarkdown and
+      # fullDescription fields, so a detected secret would otherwise be posted to the
+      # security tab and archived in the artifact verbatim. Everything rendered below comes
+      # from this redacted copy, and only the count is printed - never the value.
+      - name: Redact secret matches in the Trivy report
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          jq '.Results = ((.Results // []) | map(if .Secrets then .Secrets |= map(.Match = "***REDACTED***") else . end))' \
+            trivy-fs-raw.json > trivy-fs.json
+          printf 'Trivy secret findings (match redacted): %s\n' \
+            "$(jq '[.Results[]?.Secrets[]?] | length' trivy-fs.json)"
+
+      - name: Render SARIF report
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD:/repo" \
+            aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            convert --format sarif --severity HIGH,CRITICAL \
+              --output /repo/trivy-fs.sarif /repo/trivy-fs.json
+
+      - name: Render human-readable report
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD:/repo" \
+            aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            convert --format table --severity HIGH,CRITICAL \
+              --output /repo/trivy-fs.txt /repo/trivy-fs.json
+
+      - name: Upload Trivy scan results to GitHub Security tab
+        if: ${{ !cancelled() }}
+        uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
+        with:
+          sarif_file: trivy-fs.sarif
+
+      - name: Upload Trivy reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: trivy-fs-report
+          path: |
+            trivy-fs.txt
+            trivy-fs.sarif
+          if-no-files-found: error
+
+  # OSV.dev's advisory database, an independent second source for the one lockfile this
+  # repository has. Both NuGet and OSV run because their advisory sets differ: a package can
+  # be fixed in one feed and unreported in the other.
+  #
+  # Caveat, kept visible rather than worked around: the action's own image is referenced by
+  # tag (`ghcr.io/google/osv-scanner-action:v2.7.1`) inside the SHA-pinned action, and ghcr
+  # returned DENIED for the nested image path when the digest was looked up, so the action
+  # is pinned by commit SHA and the container it pulls is not digest-pinned. Every other
+  # third-party reference in this file is a full SHA or a digest.
+  osv-scanner:
+    name: OSV-Scanner
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      # Fail closed. osv-scanner exits 128 when it finds no package source, and the action's
+      # image deliberately rewrites 128 to 0 ("don't error if there are no lockfiles found"),
+      # so a repository whose lockfiles vanish would report green. Only src/ui has a
+      # packages.lock.json today, so the input is asserted rather than trusted.
+      - name: Require the lockfiles this scan depends on
+        run: |
+          set -euo pipefail
+          if [ ! -f src/ui/packages.lock.json ]; then
+            echo "::error::src/ui/packages.lock.json is missing; osv-scanner would exit 128 (no package sources) and the action's image would rewrite that to a pass."
+            exit 1
+          fi
+          echo "Lockfiles OSV-Scanner will audit (only src/ui has one today):"
+          find . -name packages.lock.json -not -path './.git/*' -print
+
+      # Exit codes come from osv-scanner itself: 1 when vulnerabilities are found, 128 when
+      # no package source exists, 129 when the OSV API fails, 130 for an invalid config. The
+      # report file is written before the exit code is returned, so it survives a failure.
+      - name: Run OSV-Scanner
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        with:
+          scan-args: |-
+            --format=json
+            --output-file=osv-scanner-results.json
+            --recursive
+            ./
+
+      - name: Upload OSV-Scanner report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: osv-scanner-results
+          path: osv-scanner-results.json
+          if-no-files-found: error
+
+  # Secrets. Full git history plus the working tree, because a secret that was committed and
+  # later deleted is still a valid credential and a worktree-only scan would miss it.
+  gitleaks:
+    name: Gitleaks secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      # `fetch-depth: 0` is not optional: gitleaks' git mode runs `git log -p` through the
+      # container's git, and a shallow clone would audit only the tip and report green.
+      - name: Checkout full history
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+
+      # The image is built by the gitleaks project itself (its release workflow pushes
+      # ghcr.io/gitleaks/gitleaks), pinned here by digest. --redact rewrites the secret in
+      # the finding, in stdout and in the SARIF report, so neither the log nor the artifact
+      # can carry the value - only "REDACTED" is written. --exit-code 1 is the failure
+      # policy, and no step in this job suppresses it with continue-on-error.
+      - name: Scan git history
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD:/repo" -w /repo \
+            ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git --redact --log-opts="--all" --report-format sarif \
+              --report-path /repo/gitleaks-git.sarif --exit-code 1 --no-banner /repo
+
+      # The worktree, including files that are not committed yet.
+      - name: Scan working tree
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD:/repo" -w /repo \
+            ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            dir --redact --report-format sarif \
+              --report-path /repo/gitleaks-dir.sarif --exit-code 1 --no-banner /repo
+
+      # No SARIF is uploaded to code scanning here on purpose: gitleaks' own docs point out
+      # that a secret removed in a later commit shows as "resolved" on the dashboard while
+      # still being readable in history. The artifact is the record and rotating the secret
+      # is the fix, so this job keeps `contents: read` only.
+      - name: Upload Gitleaks reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: gitleaks-report
+          path: |
+            gitleaks-git.sarif
+            gitleaks-dir.sarif
+          if-no-files-found: error

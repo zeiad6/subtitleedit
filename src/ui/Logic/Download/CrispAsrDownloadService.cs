@@ -94,51 +94,65 @@ public class CrispAsrDownloadService : ICrispAsrDownloadService
     public async Task DownloadEngine(Stream stream, IProgress<float>? progress, CancellationToken cancellationToken)
     {
         await DownloadHelper.DownloadFileAsync(_httpClient, GetUrl(), stream, progress, cancellationToken);
+        await DownloadHashManager.VerifyDownloadAsync(
+            stream,
+            DownloadHashManager.ResolveCrispAsrKey(OperatingSystem.IsWindows() ? "vulkan" : null),
+            "CrispASR",
+            cancellationToken);
     }
 
     public async Task DownloadEngineWindowsCuda(Stream stream, IProgress<float>? progress, CancellationToken cancellationToken)
     {
         await DownloadHelper.DownloadFileAsync(_httpClient, WindowsCudaUrl, stream, progress, cancellationToken);
+        await DownloadHashManager.VerifyDownloadAsync(stream, DownloadHashManager.CrispAsr.WindowsCuda, "CrispASR", cancellationToken);
     }
 
     public async Task DownloadEngineWindowsCuda13(Stream stream, IProgress<float>? progress, CancellationToken cancellationToken)
     {
         await DownloadHelper.DownloadFileAsync(_httpClient, WindowsCuda13Url, stream, progress, cancellationToken);
+        await DownloadHashManager.VerifyDownloadAsync(stream, DownloadHashManager.CrispAsr.WindowsCuda13, "CrispASR", cancellationToken);
     }
 
     public async Task DownloadEngineWindowsVulkan(Stream stream, IProgress<float>? progress, CancellationToken cancellationToken)
     {
         await DownloadHelper.DownloadFileAsync(_httpClient, WindowsVulkanUrl, stream, progress, cancellationToken);
+        await DownloadHashManager.VerifyDownloadAsync(stream, DownloadHashManager.CrispAsr.WindowsVulkan, "CrispASR", cancellationToken);
     }
 
     public async Task DownloadEngineWindowsCpu(Stream stream, IProgress<float>? progress, CancellationToken cancellationToken)
     {
         await DownloadHelper.DownloadFileAsync(_httpClient, WindowsCpuUrl, stream, progress, cancellationToken);
+        await DownloadHashManager.VerifyDownloadAsync(stream, DownloadHashManager.CrispAsr.WindowsCpu, "CrispASR", cancellationToken);
     }
 
     public async Task DownloadEngineWindowsCpuLegacy(Stream stream, IProgress<float>? progress, CancellationToken cancellationToken)
     {
         await DownloadHelper.DownloadFileAsync(_httpClient, WindowsCpuLegacyUrl, stream, progress, cancellationToken);
+        await DownloadHashManager.VerifyDownloadAsync(stream, DownloadHashManager.CrispAsr.WindowsCpuLegacy, "CrispASR", cancellationToken);
     }
 
     public async Task DownloadEngineLinuxCuda(Stream stream, IProgress<float>? progress, CancellationToken cancellationToken)
     {
         await DownloadHelper.DownloadFileAsync(_httpClient, LinuxCudaUrl, stream, progress, cancellationToken);
+        await DownloadHashManager.VerifyDownloadAsync(stream, DownloadHashManager.CrispAsr.LinuxCuda, "CrispASR", cancellationToken);
     }
 
     public async Task DownloadEngineLinuxCuda13(Stream stream, IProgress<float>? progress, CancellationToken cancellationToken)
     {
         await DownloadHelper.DownloadFileAsync(_httpClient, LinuxCuda13Url, stream, progress, cancellationToken);
+        await DownloadHashManager.VerifyDownloadAsync(stream, DownloadHashManager.CrispAsr.LinuxCuda13, "CrispASR", cancellationToken);
     }
 
     public async Task DownloadEngineLinuxVulkan(Stream stream, IProgress<float>? progress, CancellationToken cancellationToken)
     {
         await DownloadHelper.DownloadFileAsync(_httpClient, LinuxVulkanUrl, stream, progress, cancellationToken);
+        await DownloadHashManager.VerifyDownloadAsync(stream, DownloadHashManager.CrispAsr.LinuxVulkan, "CrispASR", cancellationToken);
     }
 
     public async Task DownloadEngineLinuxHip(Stream stream, IProgress<float>? progress, CancellationToken cancellationToken)
     {
         await DownloadHelper.DownloadFileAsync(_httpClient, LinuxHipUrl, stream, progress, cancellationToken);
+        await DownloadHashManager.VerifyDownloadAsync(stream, DownloadHashManager.CrispAsr.LinuxHip, "CrispASR", cancellationToken);
     }
 
     private static string GetUrl()

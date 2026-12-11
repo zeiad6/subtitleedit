@@ -1,0 +1,106 @@
+{
+  "schema_version": "1.0",
+  "dataset": {
+    "name": "synthetic-fixture",
+    "language": "ar",
+    "notes": "Hand-written strings that exercise the documented normalization rules plus speaker-overlap and timestamp edge cases. Synthetic harness self-test data: NOT a dataset sample and NOT a model output."
+  },
+  "models": [
+    {
+      "id": "example-model-not-run",
+      "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "hash_source": "placeholder: no model was run to produce these hypotheses, so no real hash exists. The harness copies whatever hash the input declares and verifies nothing (no downloads)."
+    }
+  ],
+  "modes": ["strict", "normalized"],
+  "utterances": [
+    {
+      "id": "u01-identical-control",
+      "reference_text": "قال مرحبا",
+      "hypothesis_text": "قال مرحبا",
+      "audio": {"duration_seconds": 2.4, "path": "u01.wav", "sample_rate_hz": 16000}
+    },
+    {
+      "id": "u02-diacritics",
+      "reference_text": "كَلَّ",
+      "hypothesis_text": "كل"
+    },
+    {
+      "id": "u03-tatweel",
+      "reference_text": "الحمــــــد",
+      "hypothesis_text": "الحمد"
+    },
+    {
+      "id": "u04-alef-hamza",
+      "reference_text": "أحمد قال مرحبا",
+      "hypothesis_text": "احمد قال مرحبا"
+    },
+    {
+      "id": "u05-yeh-preserved",
+      "reference_text": "مصطفى",
+      "hypothesis_text": "مصطفي"
+    },
+    {
+      "id": "u06-ascii-case",
+      "reference_text": "قال hello World",
+      "hypothesis_text": "قال Hello world"
+    },
+    {
+      "id": "u07-punctuation-arabic",
+      "reference_text": "هل تعمل، يا صديقي؟",
+      "hypothesis_text": "هل تعمل يا صديقي"
+    },
+    {
+      "id": "u08-empty-reference",
+      "reference_text": "",
+      "hypothesis_text": "كلمة"
+    },
+    {
+      "id": "u09-timestamps",
+      "reference_text": "هذا اختبار للتوقيت",
+      "hypothesis_text": "هذا اختبار للتوقيت",
+      "audio": {"duration_seconds": 6.0, "path": "u09.wav", "sample_rate_hz": 16000},
+      "timestamps": {
+        "pairs": [
+          {"reference_seconds": 1.0, "hypothesis_seconds": 1.2},
+          {"reference_seconds": 2.0, "hypothesis_seconds": 1.8},
+          {"reference_seconds": 3.5, "hypothesis_seconds": 3.5},
+          {"reference_seconds": 4.0, "hypothesis_seconds": null},
+          {"reference_seconds": null, "hypothesis_seconds": 5.0}
+        ]
+      }
+    },
+    {
+      "id": "u10-speaker-provided-map",
+      "reference_text": "تكلم اثنان",
+      "hypothesis_text": "تكلم اثنان",
+      "speaker_segments": {
+        "reference": [
+          {"speaker": "A", "start": 0.0, "end": 4.0},
+          {"speaker": "B", "start": 3.0, "end": 7.0}
+        ],
+        "hypothesis": [
+          {"speaker": "h1", "start": 0.0, "end": 4.0},
+          {"speaker": "h2", "start": 3.5, "end": 6.0}
+        ],
+        "speaker_map": {"h1": "A", "h2": "B"}
+      }
+    },
+    {
+      "id": "u11-speaker-optimal-mapping",
+      "reference_text": "تكلم اثنان",
+      "hypothesis_text": "تكلم اثنان",
+      "speaker_segments": {
+        "reference": [
+          {"speaker": "A", "start": 0.0, "end": 4.0},
+          {"speaker": "B", "start": 3.0, "end": 7.0}
+        ],
+        "hypothesis": [
+          {"speaker": "h1", "start": 0.0, "end": 4.0},
+          {"speaker": "h2", "start": 3.5, "end": 6.0}
+        ],
+        "optimal_mapping": true
+      }
+    }
+  ]
+}

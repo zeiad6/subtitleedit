@@ -160,13 +160,19 @@ public class CrispAsrQwen3 : CrispAsrEngineBase
                     "https://huggingface.co/cstr/qwen3-asr-0.6b-GGUF/resolve/main/qwen3-asr-0.6b-q8_0.gguf",
                 ],
             },
+            // The local file name stays "qwen3-asr-0.6b-f16.gguf" so an existing download and the stored
+            // model choice still resolve, but the URL is the publisher's actual file name. Three
+            // distinct names, verified with HEAD:
+            //   qwen3-asr-0.6b-f16.gguf  -> 404 EntryNotFound
+            //   qwen3-asr-0.6.gguf       -> 404 EntryNotFound (no "b" - different file again)
+            //   qwen3-asr-0.6b.gguf      -> 302 then 200, Content-Length 1882037824 (the F16 weights)
             new WhisperModel
             {
                 Name = "qwen3-asr-0.6b-f16.gguf",
                 Size = "1.88 GB",
                 Urls =
                 [
-                    "https://huggingface.co/cstr/qwen3-asr-0.6b-GGUF/resolve/main/qwen3-asr-0.6b-f16.gguf",
+                    "https://huggingface.co/cstr/qwen3-asr-0.6b-GGUF/resolve/main/qwen3-asr-0.6b.gguf",
                 ],
             },
        };
