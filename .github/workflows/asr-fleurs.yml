@@ -1,8 +1,17 @@
 name: ASR FLEURS CPU benchmark (manual)
 
-# Real, opt-in CPU inference over public CC-BY-4.0 FLEURS ar_eg data. No secrets,
-# GPU claim or paid infrastructure. Every engine/model/audio archive is hash-checked.
+# Real CPU inference over public CC-BY-4.0 FLEURS ar_eg data. No secrets, GPU
+# claim or paid infrastructure. Every engine/model/audio archive is hash-checked.
+# A two-clip smoke runs only when this runner changes on an engineering branch;
+# larger counts remain a manual choice once the workflow is on the default branch.
 on:
+  push:
+    branches:
+      - 'engineering/**'
+    paths:
+      - '.github/workflows/asr-fleurs.yml'
+      - 'tools/asr-eval/fleurs_crisp.py'
+      - 'tools/asr-eval/tests/test_fleurs_crisp.py'
   workflow_dispatch:
     inputs:
       clips:
