@@ -109,7 +109,7 @@ def safe_extract(archive, root):
                 raise RuntimeError("unsafe archive path: %s" % member.name)
             destination = root.joinpath(*name.parts)
             contained(root, destination)
-            if member.is_dir():
+            if member.isdir():
                 destination.mkdir(parents=True, exist_ok=True)
             elif member.isfile():
                 destination.parent.mkdir(parents=True, exist_ok=True)
