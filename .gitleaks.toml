@@ -45,4 +45,4 @@ id = "vault-service-token"
   condition = "AND"
   regexTarget = "line"
   paths = ['''^src/ui/Features/Tools/MergeTwoSubtitles/MergeTwoSubtitlesViewModel\.cs$''']
-  regexes = ['''\bMergeTwoSubtitlesItalic[12]\b.*\bMergeTwoSubtitlesItalic[12]\b''']
+  regexes = ['''\bMergeTwoSubtitlesItalic[12]\b''']
