@@ -35,6 +35,18 @@ id = "generic-api-key"
   paths = ['''^tests/libuilogic/AudioToText/GgufHeaderTests\.cs$''']
   regexes = ['''\bnew\[\]\s*\{[^}]*\}''']
 
+  # The FLEURS benchmark workflow's actions/cache key is a public cache
+  # identifier assembled from the dataset, engine version and pinned model
+  # hashes; no credential is read by it. Only that exact historical key shape
+  # in that workflow is ignored, so every other key: line and every other
+  # file still scan.
+  [[rules.allowlists]]
+  description = "FLEURS actions/cache key identifiers are not API credentials"
+  condition = "AND"
+  regexTarget = "line"
+  paths = ['''^\.github/workflows/asr-fleurs\.yml$''']
+  regexes = ['''^\s*key:\s*asr-fleurs-v1-''']
+
 [[rules]]
 id = "vault-service-token"
 
