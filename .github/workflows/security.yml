@@ -45,8 +45,12 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      # CodeQL Action v3 is deprecated in December 2026, so all three
+      # codeql-action pins below are on the v4.39.6 release commit. The
+      # inputs used here (languages, build-mode, queries, category,
+      # sarif_file) are unchanged in v4.
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
@@ -58,7 +62,7 @@ jobs:
           dotnet build SubtitleEdit.sln -c Release --no-restore
 
       - name: Perform CodeQL analysis
-        uses: github/codeql-action/analyze@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           category: '/language:${{ matrix.language }}'
 
@@ -253,7 +257,7 @@ jobs:
 
       - name: Upload Trivy scan results to GitHub Security tab
         if: ${{ !cancelled() }}
-        uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: trivy-fs.sarif
 
