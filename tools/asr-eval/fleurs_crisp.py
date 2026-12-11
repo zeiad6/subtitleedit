@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a small, pinned FLEURS ar_eg evaluation with the verified CrispASR CPU binary.
+"""Run pinned FLEURS ar_eg/en_us evaluations with the verified CrispASR CPU binary.
 
 No Python packages are installed. Engine, model and audio-archive bytes are verified before
 use; the pinned TSV's measured SHA-256 is retained. This runner is deliberately explicit that
@@ -22,10 +22,24 @@ import urllib.request
 
 FLEURS_REVISION = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
 FLEURS_BASE = "https://huggingface.co/datasets/google/fleurs/resolve/" + FLEURS_REVISION
-AUDIO_URL = FLEURS_BASE + "/data/ar_eg/audio/test.tar.gz"
-AUDIO_SHA256 = "787dc348725c0924ff58c8e379d4ef41a7e488dc2ab2990a0eba4a063856edb1"
-AUDIO_SIZE = 243532527
-TSV_URL = FLEURS_BASE + "/data/ar_eg/test.tsv"
+DATASETS = {
+    "ar_eg": {
+        "language": "ar",
+        "clips": 428,
+        "audio_url": FLEURS_BASE + "/data/ar_eg/audio/test.tar.gz",
+        "audio_sha256": "787dc348725c0924ff58c8e379d4ef41a7e488dc2ab2990a0eba4a063856edb1",
+        "audio_size": 243532527,
+        "tsv_url": FLEURS_BASE + "/data/ar_eg/test.tsv",
+    },
+    "en_us": {
+        "language": "en",
+        "clips": 647,
+        "audio_url": FLEURS_BASE + "/data/en_us/audio/test.tar.gz",
+        "audio_sha256": "d9c2e37b41aacd41bc283554a0a82b5476b36887049774ecb2819dcaaa55a356",
+        "audio_size": 289851356,
+        "tsv_url": FLEURS_BASE + "/data/en_us/test.tsv",
+    },
+}
 ENGINE_URL = (
     "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.56/"
     "crispasr-linux-x86_64.tar.gz"
@@ -132,7 +146,7 @@ def safe_extract(archive, root):
                 raise RuntimeError("unsupported archive entry type: %s" % member.name)
 
 
-def parse_tsv(text, limit):
+def parse_tsv(text, limit, dataset="ar_eg"):
     rows = []
     for line_number, line in enumerate(text.splitlines(), 1):
         if not line.strip():
@@ -143,7 +157,7 @@ def parse_tsv(text, limit):
         samples = int(fields[5])
         rows.append(
             {
-                "id": "ar_eg-test-%04d-%s" % (len(rows) + 1, fields[1].rsplit(".", 1)[0]),
+                "id": "%s-test-%04d-%s" % (dataset, len(rows) + 1, fields[1].rsplit(".", 1)[0]),
                 "filename": fields[1],
                 "reference": fields[2],
                 "duration_seconds": samples / 16000.0,
@@ -213,7 +227,7 @@ def log_text(value):
     return value
 
 
-def run_model(model_id, model, engine, rows, audio_dir, output_dir):
+def run_model(model_id, model, engine, rows, audio_dir, output_dir, dataset_id, language):
     model_dir = output_dir / model_id
     model_dir.mkdir(parents=True, exist_ok=True)
     utterances = []
@@ -227,7 +241,7 @@ def run_model(model_id, model, engine, rows, audio_dir, output_dir):
             audio_input.symlink_to(audio_source)
         command = [
             "/usr/bin/time", "-v", str(engine),
-            "--backend", model["backend"], "-l", "ar", "-m", str(model["path"]),
+            "--backend", model["backend"], "-l", language, "-m", str(model["path"]),
             "-f", str(audio_input), "--output-srt",
         ]
         started = time.perf_counter()
@@ -290,8 +304,8 @@ def run_model(model_id, model, engine, rows, audio_dir, output_dir):
     payload = {
         "schema_version": "1.0",
         "dataset": {
-            "name": "google/fleurs ar_eg test",
-            "language": "ar",
+            "name": "google/fleurs %s test" % dataset_id,
+            "language": language,
             "source_revision": FLEURS_REVISION,
             "license": "cc-by-4.0",
             "notes": "Raw reference transcription is TSV field 3. Clips are the first N rows, not a random sample.",
@@ -338,15 +352,19 @@ def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--work-dir", required=True)
     parser.add_argument("--output-dir", required=True)
-    parser.add_argument("--clips", type=int, default=2)
+    parser.add_argument("--dataset", choices=sorted(DATASETS), default="ar_eg")
+    parser.add_argument("--clips", type=int, default=0, help="number of leading test rows; 0 means the full split")
     parser.add_argument("--models", default=",".join(MODELS))
     return parser.parse_args(argv)
 
 
 def main(argv=None):
     args = parse_args(argv)
-    if args.clips < 1 or args.clips > 428:
-        raise ValueError("--clips must be between 1 and 428")
+    dataset_id = args.dataset
+    dataset = DATASETS[dataset_id]
+    clip_count = args.clips if args.clips > 0 else dataset["clips"]
+    if clip_count < 1 or clip_count > dataset["clips"]:
+        raise ValueError("--clips must be between 1 and %d for %s, or 0 for the full split" % (dataset["clips"], dataset_id))
     model_ids = args.models.split(",")
     unknown = sorted(set(model_ids) - set(MODELS))
     if unknown:
@@ -368,30 +386,31 @@ def main(argv=None):
     if version.returncode != 0:
         raise RuntimeError("crispasr --version failed with %d" % version.returncode)
 
-    tsv_sha = download(TSV_URL, cache / "ar_eg-test.tsv")
-    rows = parse_tsv((cache / "ar_eg-test.tsv").read_text(encoding="utf-8-sig"), args.clips)
-    audio_archive = cache / "ar_eg-test.tar.gz"
-    download(AUDIO_URL, audio_archive, AUDIO_SHA256, AUDIO_SIZE)
+    tsv_path = cache / (dataset_id + "-test.tsv")
+    tsv_sha = download(dataset["tsv_url"], tsv_path)
+    rows = parse_tsv(tsv_path.read_text(encoding="utf-8-sig"), clip_count, dataset_id)
+    audio_archive = cache / (dataset_id + "-test.tar.gz")
+    download(dataset["audio_url"], audio_archive, dataset["audio_sha256"], dataset["audio_size"])
     extract_selected_audio(audio_archive, rows, work / "audio")
     for model_id in model_ids:
         model = dict(MODELS[model_id])
         model["path"] = cache / model["filename"]
         download(model["url"], model["path"], model["sha256"], model["size"])
-        run_model(model_id, model, engine, rows, work / "audio", output)
+        run_model(model_id, model, engine, rows, work / "audio", output, dataset_id, dataset["language"])
 
     manifest = {
         "created_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "dataset": {
             "name": "google/fleurs",
-            "config": "ar_eg",
+            "config": dataset_id,
             "split": "test",
             "revision": FLEURS_REVISION,
             "license": "cc-by-4.0",
             "tsv_sha256": tsv_sha,
-            "audio_archive_sha256": AUDIO_SHA256,
-            "audio_archive_size": AUDIO_SIZE,
-            "selection": "first N TSV rows",
-            "clips": args.clips,
+            "audio_archive_sha256": dataset["audio_sha256"],
+            "audio_archive_size": dataset["audio_size"],
+            "selection": "first N TSV rows (the full split when --clips=0)",
+            "clips": clip_count,
         },
         "engine": {"url": ENGINE_URL, "sha256": ENGINE_SHA256},
         "models": [{"id": model_id, **{k: v for k, v in MODELS[model_id].items() if k != "path"}} for model_id in model_ids],
@@ -414,7 +433,7 @@ def main(argv=None):
     if failed:
         print("ASR run completed with failures: %s" % failed, file=sys.stderr)
         return 1
-    print("ASR run completed successfully for %d clip(s) per model" % args.clips)
+    print("ASR run completed successfully for %d %s clip(s) per model" % (clip_count, dataset_id))
     return 0
 
 

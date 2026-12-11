@@ -19,6 +19,12 @@ class FleursParsingTests(unittest.TestCase):
         self.assertEqual(rows[0]["duration_seconds"], 2.0)
         self.assertEqual(rows[0]["sample_rate_hz"], 16000)
 
+    def test_dataset_id_and_language_are_explicit(self):
+        rows = fleurs_crisp.parse_tsv("1\tclip.wav\tHello world\tHello world\tletters\t16000\tMALE\n", 1, "en_us")
+        self.assertTrue(rows[0]["id"].startswith("en_us-test-"))
+        self.assertEqual(fleurs_crisp.DATASETS["en_us"]["language"], "en")
+        self.assertEqual(fleurs_crisp.DATASETS["en_us"]["clips"], 647)
+
     def test_parse_tsv_rejects_short_or_shortened_input(self):
         with self.assertRaises(ValueError):
             fleurs_crisp.parse_tsv("too\tshort\n", 1)
