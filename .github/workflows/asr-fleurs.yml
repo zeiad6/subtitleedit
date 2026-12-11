@@ -66,8 +66,8 @@ jobs:
 
       - name: Download, verify and evaluate the selected clips
         env:
-          MODEL_CHOICE: ${{ inputs.models }}
-          CLIP_COUNT: ${{ inputs.clips }}
+          MODEL_CHOICE: ${{ inputs.models || 'both' }}
+          CLIP_COUNT: ${{ inputs.clips || '2' }}
         run: |
           set -euo pipefail
           case "$MODEL_CHOICE" in
@@ -85,7 +85,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: asr-fleurs-ar_eg-${{ inputs.clips }}-clips
+          name: asr-fleurs-ar_eg-${{ inputs.clips || '2' }}-clips
           path: |
             asr-fleurs-results/
             tools/asr-eval/test-results.json
