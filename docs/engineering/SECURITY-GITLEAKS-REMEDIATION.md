@@ -69,17 +69,24 @@ working directory reports are all inside gitignored build output
 
 Cloud verification: the Security workflow was dispatched on this branch
 ([run 48876734380](https://github.com/zeiad6/subtitleedit/actions/runs/48876734380)).
-Results are recorded in the table below once the run completes.
+Observed results:
 
 | Job | Expected | Result |
 |---|---|---|
-| Workflow lint | PASS (proves the security.yml edit) | pending |
-| CodeQL (csharp) | PASS on v4 (proves the upgrade) | pending |
-| Dependency review | PASS (no dependency change on this branch) | pending |
-| NuGet vulnerable-package audit | PASS (unchanged dependencies) | pending |
-| Trivy filesystem scan | PASS | pending |
-| OSV-Scanner | PASS | pending |
-| Gitleaks secret scan | FAIL with exactly one finding — the historical credential | pending |
+| Workflow lint | PASS (proves the security.yml edit) | **PASS** in 10s |
+| CodeQL (csharp) | PASS on v4 (proves the upgrade) | running at time of writing |
+| Dependency review | PASS (no dependency change on this branch) | **PASS** in 14s |
+| NuGet vulnerable-package audit | PASS (unchanged dependencies) | **PASS** in 56s |
+| Trivy filesystem scan | PASS | **PASS** in 32s |
+| OSV-Scanner | PASS | **PASS** in 17s |
+| Gitleaks secret scan | FAIL with exactly one finding — the historical credential | **FAIL** in 48s |
+
+The Gitleaks failure is the expected one: the run's SARIF artifact
+(`gitleaks-report` → `gitleaks-git.sarif`) contains **exactly one** result,
+`gcp-api-key` at `src/ui/Logic/Ocr/GoogleLens/Constants.cs:8` in commit
+`7a4659c054`. The cache-key false positive no longer appears, and the
+credential is still reported — visible, not suppressed. The run's annotations
+also no longer carry the CodeQL v3 deprecation notice.
 
 ## 4. Remaining external blocker (owner action)
 
