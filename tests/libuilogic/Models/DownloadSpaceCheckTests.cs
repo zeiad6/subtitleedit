@@ -60,13 +60,13 @@ public class DownloadSpaceCheckTests
     [Fact]
     public void TheRequiredBytesIncludeTheSafetyMarginAndNothingElse()
     {
-        var probe = new FakeProbe(500 - 100 + Margin);
+        var probe = new FakeProbe(500 - 100 + Margin + 1);
 
         var check = DownloadSpace.Check("/tmp/model.bin", 500, 100, probe);
 
         Assert.True(check.HasRoom);
         Assert.Equal(500 - 100 + Margin, check.RequiredBytes);
-        Assert.Equal(1000L, check.AvailableBytes);
+        Assert.Equal(500 - 100 + Margin + 1, check.AvailableBytes);
     }
 
     [Fact]

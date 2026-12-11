@@ -248,7 +248,9 @@ namespace Nikse.SubtitleEdit
                 appBuilder = appBuilder
                     .With(new X11PlatformOptions
                     {
-                        RenderingMode = new[] { X11RenderingMode.Glx, X11RenderingMode.Egl },
+                        // Keep OpenGL first for mpv, but let headless/minimal X11 sessions
+                        // start with Skia's framebuffer when neither GL backend is available.
+                        RenderingMode = new[] { X11RenderingMode.Glx, X11RenderingMode.Egl, X11RenderingMode.Software },
 
                         // Required for dead-key composition on Linux: without it Avalonia opens
                         // neither an input method nor XIM for European locales, so dead keys type
