@@ -1,0 +1,48 @@
+title = "Subtitle Edit secret scan"
+
+# Extend every default rule. These are narrow false-positive allowlists, not a
+# baseline and not a commit suppression. In particular, gcp-api-key and the
+# historical Google Lens credential in Constants.cs are deliberately NOT exempt.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+  # Piper's `key` is the public voice identifier inside its own voice catalog.
+  # Only that JSON field shape is ignored; URLs, hashes and other files still scan.
+  [[rules.allowlists]]
+  description = "Piper voice-catalog identifiers are not API credentials"
+  condition = "AND"
+  regexTarget = "line"
+  paths = ['''^src/ui/Assets/TextToSpeech/PiperVoices\.json$''']
+  regexes = ['''"key"\s*:\s*"[^"]+"''']
+
+  # Constants select a public model filename in a theory test; no credential is
+  # read by these rows. Other InlineData rows and other files remain covered.
+  [[rules.allowlists]]
+  description = "Public model filename expectations in OmniVoice tests"
+  condition = "AND"
+  regexTarget = "line"
+  paths = ['''^tests/UI/Features/Video/TextToSpeech/Engines/OmniVoiceCrispAsrTests\.cs$''']
+  regexes = ['''\[InlineData\(OmniVoiceCrispAsr\.ModelKey(Q8_0|F16),\s*"[^"]+"\)\]''']
+
+  # A single-line synthetic GGUF tensor-name array, not a secret fixture.
+  [[rules.allowlists]]
+  description = "Synthetic GGUF tensor names in the header parser test"
+  condition = "AND"
+  regexTarget = "line"
+  paths = ['''^tests/libuilogic/AudioToText/GgufHeaderTests\.cs$''']
+  regexes = ['''\bnew\[\]\s*\{[^}]*\}''']
+
+[[rules]]
+id = "vault-service-token"
+
+  # The member name contains `Italic1`/`Italic2`; there is no token literal on
+  # either the load or save assignment. Match only those two member names.
+  [[rules.allowlists]]
+  description = "Merge-two-subtitles italic settings assignments are not Vault tokens"
+  condition = "AND"
+  regexTarget = "line"
+  paths = ['''^src/ui/Features/Tools/MergeTwoSubtitles/MergeTwoSubtitlesViewModel\.cs$''']
+  regexes = ['''\bMergeTwoSubtitlesItalic[12]\b.*\bMergeTwoSubtitlesItalic[12]\b''']

@@ -82,7 +82,9 @@ removed with no fallback, and users enter their own key in the OCR window.
   repository, so it is treated as compromised. Rotation is an action for the credential's owner and
   is **not** claimed here; nothing in this tree should be read as "already rotated".
 - This section is the record of the finding. It is not a baseline to suppress it, and no scanner
-  rule should be muted to hide the historical occurrence.
+  rule should be muted to hide the historical occurrence. `.gitleaks.toml` exempts only narrowly
+  scoped false positives in public voice IDs, model-filename assertions, synthetic tensor names and
+  italic-setting member assignments; it has no exemption for `gcp-api-key` or `Constants.cs`.
 - A source scan test (`tests/UI/Features/Ocr/GoogleLensApiKeyTests.cs`) fails the build if a Google
   API key pattern is reintroduced anywhere under `src`, and the engine fails closed before any HTTP
   request when the key is empty.
@@ -90,10 +92,10 @@ removed with no fallback, and users enter their own key in the OCR window.
 ## Build and release integrity
 
 - Release binaries are built by the `Build and release UI` workflow from a tagged commit.
-- The release workflow is configured to ship `SHA256SUMS`, an SPDX SBOM, and — for non-prerelease
-  builds — a Sigstore build-provenance attestation (`gh attestation verify <file> --repo
-  zeiad6/subtitleedit`). No release has been published by this derivative yet, so these are workflow
-  capabilities awaiting end-to-end validation, not evidence about an existing release.
+- The release workflow is configured to ship `SHA256SUMS`, an SPDX SBOM, and — for every release,
+  prereleases included — a Sigstore build-provenance attestation (`gh attestation verify <file>
+  --repo zeiad6/subtitleedit`). No release has been published by this derivative yet, so these are
+  workflow capabilities awaiting end-to-end validation, not evidence about an existing release.
 - Workflow actions are pinned to commit SHAs and each workflow declares least-privilege
   `permissions:`.
 - Files installed through `ModelStore` are verified against a SHA-256 manifest before publication
