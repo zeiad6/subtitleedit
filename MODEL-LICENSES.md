@@ -84,9 +84,14 @@ These are candidates for a future reproducible evaluation, selected only on lice
 most likely to be picked for Arabic because it is well known — which is precisely why the flag and
 this note exist.
 
+A limited 30-clip FLEURS `ar_eg` comparison now exists for Rumble-2-Flash Q8_0 and Qwen3-ASR 0.6B
+Q4_K; see `AUDIT/ASR_BENCHMARKS.md`. It does not turn either model into a universal default or remove
+the need for broader licensed-data evaluation.
+
 ## 4. What this repository does not do
 
 - It does not redistribute weights.
 - It does not convert a model's licence into MIT by wrapping it.
-- It makes no quality claim about any model, Arabic or otherwise. The benchmark that would justify a
-  claim is specified in `AUDIT/IMPLEMENTATION_PLAN.md` §3.1 and has not been run.
+- It makes no universal quality claim about any model, Arabic or otherwise. The limited measured
+  comparison is reported with its exact dataset, run and limitations in `AUDIT/ASR_BENCHMARKS.md`;
+  broader benchmarks and GPU evaluation remain open.

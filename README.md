@@ -54,9 +54,9 @@ mode:
 - **Text to speech** — Piper, Chatterbox, Qwen3-TTS and others.
 
 Model licences differ, and some strong Arabic models are **non-commercial**. Read
-[`MODEL-LICENSES.md`](MODEL-LICENSES.md) before picking one for a commercial product. Model quality
-was **not** benchmarked on this machine (no GPU, 2–3 GB free RAM); no "best Arabic model" claim is
-made anywhere in this repository.
+[`MODEL-LICENSES.md`](MODEL-LICENSES.md) before picking one for a commercial product. A limited
+30-clip Arabic CPU comparison is documented below; broader model quality, English/dialect and GPU
+claims remain unmeasured, so no universal "best Arabic model" claim is made.
 
 When offline mode is on, a cloud engine fails immediately with a message naming the blocked host
 instead of hanging on a timeout. Turn it off in **Options → Settings → General** when you do want to
@@ -64,7 +64,7 @@ use a cloud provider.
 
 ### Reproducible ASR evaluation
 
-`tools/asr-eval` computes strict and normalized WER/CER, timestamp error and DER from existing reference/hypothesis JSON, using only Python's standard library. The scoring suite and golden fixture run in GitHub Actions. This is evaluation tooling, **not** a completed model benchmark: real Arabic accuracy, RTF, RAM/VRAM and GPU results remain unmeasured, and no model leaderboard is claimed. See [`AUDIT/ASR_BENCHMARKS.md`](AUDIT/ASR_BENCHMARKS.md) for the licensed-data protocol and blockers.
+`tools/asr-eval` computes strict and normalized WER/CER, timestamp error and DER from existing reference/hypothesis JSON, using only Python's standard library. The scoring suite and golden fixture run in GitHub Actions. A verified CPU run also compared Rumble-2-Flash Q8_0 and Qwen3-ASR 0.6B Q4_K on the same first 30 FLEURS `ar_eg` clips: Rumble measured 14.1156% normalized WER versus 19.8980%, with lower process-per-clip RTF. This is one dataset subset, not a universal model ranking, English/dialect coverage or a GPU claim. Raw hypotheses and runtime evidence are in [`AUDIT/ASR_BENCHMARKS.md`](AUDIT/ASR_BENCHMARKS.md).
 
 ---
 

@@ -1,17 +1,17 @@
 ﻿# Security Audit
 
-Current audit head: `2b642c4eb5`. Earlier local-only results are retained in Git history; this report uses source review and GitHub Actions evidence, and does not infer success from configuration alone.
+Current audit head: `a3c2b35ffe`. Earlier local-only results are retained in Git history; this report uses source review and GitHub Actions evidence, and does not infer success from configuration alone.
 
 ## 1. Automated evidence
 
-On `2b642c4eb5`:
+On `a3c2b35ffe`:
 
 | Gate | Evidence | Result |
 |---|---|---|
-| Unit/regression tests | [Tests 48725268340](https://github.com/zeiad6/subtitleedit/actions/runs/48725268340) | Success |
-| Cross-platform packages and smoke | [Validation 48725268011](https://github.com/zeiad6/subtitleedit/actions/runs/48725268011) | Success |
-| ASR scoring tests | [ASR-eval 48725268050](https://github.com/zeiad6/subtitleedit/actions/runs/48725268050) | Success |
-| CodeQL (C# security-extended) | [Security 48725267965](https://github.com/zeiad6/subtitleedit/actions/runs/48725267965) | Success |
+| Unit/regression tests | [Tests 48737096727](https://github.com/zeiad6/subtitleedit/actions/runs/48737096727) | Success |
+| Cross-platform packages and smoke | [Validation 48737090897](https://github.com/zeiad6/subtitleedit/actions/runs/48737090897) | Success |
+| ASR scoring tests | [ASR-eval 48737096813](https://github.com/zeiad6/subtitleedit/actions/runs/48737096813) | Success |
+| CodeQL (C# security-extended) | [Security 48737096740](https://github.com/zeiad6/subtitleedit/actions/runs/48737096740) | Success |
 | Dependency review | Same Security run | Success |
 | Workflow lint + shellcheck | Same Security run | Success |
 | NuGet direct/transitive advisory audit | Same Security run; `nuget-vulnerability-audit` artifact | Success |
@@ -109,10 +109,10 @@ The application is MIT, but bundled FFmpeg/libmpv builds can be GPLv2. `THIRD-PA
 
 | Gate | Status |
 |---|---|
-| Managed dependency/static/workflow scans | Pass on the cited `2b642c4eb5` Security run |
+| Managed dependency/static/workflow scans | Pass on the cited `a3c2b35ffe` Security run |
 | Current source free of embedded vendor keys | Pass for the reviewed Google API-key pattern; regression test present |
 | Git history free of exposed credentials | **Fail/open — one real historical key** |
 | Offline-by-default network enforcement | Pass for reviewed application paths |
 | Model integrity available and applied universally | **Partial** — strong core and selected legacy coverage; migration incomplete |
-| Tests and cross-platform package validation | Pass on the cited `2b642c4eb5` runs |
+| Tests and cross-platform package validation | Pass on the cited `a3c2b35ffe` runs |
 | Release authorized | **No** — historical secret, benchmark evidence and owner approval remain open |

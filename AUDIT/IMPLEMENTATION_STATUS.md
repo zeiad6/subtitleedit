@@ -1,6 +1,6 @@
 # Implementation Status
 
-Current review head: `2b642c4eb5`; the completed A/B evidence is reported in `PERFORMANCE_REPORT.md`. This file supersedes the local-only status in `IMPLEMENTATION_PLAN.md`; that older document remains a historical baseline, not a statement that nothing was pushed or validated.
+Current review head: `a3c2b35ffe`; completed SeConv A/B evidence is in `PERFORMANCE_REPORT.md`, and the real FLEURS CPU comparison is in `ASR_BENCHMARKS.md`. This file supersedes the local-only status in `IMPLEMENTATION_PLAN.md`; that older document remains a historical baseline, not a statement that nothing was pushed or validated.
 
 ## Evidence key
 
@@ -24,14 +24,15 @@ Current review head: `2b642c4eb5`; the completed A/B evidence is reported in `PE
 | Legacy engine-download verification | Partial, expanded | CrispASR, CrispEmbed and Qwen3 ASR.cpp now call `VerifyDownloadAsync`; `DownloadServiceIntegrityTests` rejects invalid payloads on every public engine path. Other legacy services are not all migrated to `ModelStore` |
 | Model license awareness | Partial | `MODEL-LICENSES.md` and manifest license fields exist; not every one of the referenced third-party models has a completed license review |
 | Secret exposure remediation | **Open — owner action required** | Current source has no embedded Google Lens key; the historical key remains in Git history and must be rotated by its owner |
-| Unit/regression tests | Done on `2b642c4eb5` | Tests run [48725268340](https://github.com/zeiad6/subtitleedit/actions/runs/48725268340) succeeded, including the new engine-archive verification tests |
-| Cross-platform validation | Done on `2b642c4eb5` | Validation run [48725268011](https://github.com/zeiad6/subtitleedit/actions/runs/48725268011) succeeded, including Linux x64/ARM64 smoke and all 12 package inspections |
-| ASR scoring harness | Done on `2b642c4eb5` | ASR-eval run [48725268050](https://github.com/zeiad6/subtitleedit/actions/runs/48725268050) succeeded; this validates metrics, not model quality |
-| Static/dependency/filesystem scans | Done on `2b642c4eb5` | CodeQL, dependency review, actionlint, NuGet audit, Trivy and OSV-Scanner succeeded in Security run [48725267965](https://github.com/zeiad6/subtitleedit/actions/runs/48725267965) |
+| Unit/regression tests | Done on `a3c2b35ffe` | Tests run [48737096727](https://github.com/zeiad6/subtitleedit/actions/runs/48737096727) succeeded, including engine-archive verification tests |
+| Cross-platform validation | Done on `a3c2b35ffe` | Validation run [48737090897](https://github.com/zeiad6/subtitleedit/actions/runs/48737090897) succeeded, including Linux x64/ARM64 smoke and all 12 package inspections |
+| ASR scoring harness | Done on `a3c2b35ffe` | ASR-eval run [48737096813](https://github.com/zeiad6/subtitleedit/actions/runs/48737096813) succeeded; this validates metrics independently of real inference |
+| Static/dependency/filesystem scans | Done on `a3c2b35ffe` | CodeQL, dependency review, actionlint, NuGet audit, Trivy and OSV-Scanner succeeded in Security run [48737096740](https://github.com/zeiad6/subtitleedit/actions/runs/48737096740) |
 | Full-history secret gate | **Intentionally failing** | The same Security run has exactly one Gitleaks finding: the historical Google Lens credential. It is not allowlisted |
-| Same-runner SeConv A/B benchmark | Done — no supported difference | Run [48725262183](https://github.com/zeiad6/subtitleedit/actions/runs/48725262183) completed with real measurements; all four methods are `no statistically supported difference`. See `PERFORMANCE_REPORT.md` |
-| Arabic/English ASR model accuracy | **Not run** | Only the synthetic scorer fixture is green. No WER/CER claim exists for a real model |
-| Arabic dialect leaderboard | **Blocked** | Only FLEURS `ar_eg` is identified among Arabic subsets at the pinned revision; additional licensed dialect sources were not established |
+| Same-runner SeConv A/B benchmark | Done — no supported difference | Run [48737090914](https://github.com/zeiad6/subtitleedit/actions/runs/48737090914) completed; the fully reviewed raw evidence from the equivalent `2b642c4eb5` run is retained in `AUDIT/results` and `PERFORMANCE_REPORT.md` |
+| Arabic ASR model accuracy | Partial, measured | Run [48737091031](https://github.com/zeiad6/subtitleedit/actions/runs/48737091031): 30 `ar_eg` clips per model, no failures. Rumble normalized WER 14.1156%, Qwen3 19.8980%. This is not a full 428-clip or universal ranking |
+| English/multilingual ASR accuracy | **Not run** | FLEURS `en_us` source metadata is identified, but no English inference was run |
+| Arabic dialect leaderboard | **Blocked beyond Egyptian sample** | Only FLEURS `ar_eg` has measured coverage; additional licensed Gulf/Levantine/North African/Yemeni datasets were not established |
 | GPU inference, VRAM and CUDA/TensorRT validation | **Blocked** | No authorized GPU execution environment or paid infrastructure was supplied |
 | Backward settings/data compatibility | Partial | Additive settings and preserved directories/APIs; no broad old-version upgrade matrix was run. See `BACKWARD_COMPATIBILITY.md` |
 | Release packaging implementation | Done as workflow code | Release identity/collision guards, required-check gate, checksums, SBOM and provenance are configured |
@@ -52,5 +53,5 @@ The validation matrix does not mean every artifact was executed on every archite
 2. Keep current-head Tests/Validation/ASR runs green after every change.
 3. Rotate the historical Google Lens credential with its owner and decide how to handle the exposed history without hiding the finding.
 4. Extend verified download coverage only where publisher hashes and license terms are actually known.
-5. Run real licensed-data ASR and authorized-GPU benchmarks when infrastructure is available; until then keep all leaderboard fields `not measured`/`blocked`.
+5. Extend the real CPU comparison to all 428 `ar_eg` clips and `en_us`, add separately licensed dialect corpora, and use authorized GPU infrastructure when available; keep missing fields `not measured`/`blocked`.
 6. Publish only after all mandatory checks, credential handling, measured reports and release-owner approval are complete.

@@ -1,20 +1,20 @@
 # ASR benchmark protocol and current status
 
-## Status: scoring harness only; real ASR benchmarks are not run
+## Status: controlled 30-clip Arabic CPU comparison completed
 
-This directory currently provides deterministic scoring and its synthetic self-test. It does **not** contain measured Arabic accuracy, inference speed, RAM/VRAM use, GPU results, or a model leaderboard. No model was executed to produce the checked-in fixture.
+This directory provides deterministic scoring, synthetic self-tests and a verified FLEURS/CrispASR runner. A real CPU comparison has completed on the first 30 `ar_eg` clips for Rumble-2-Flash Q8_0 and Qwen3-ASR 0.6B Q4_K. No model was executed to produce the checked-in **synthetic** fixture; those hand-written cases remain separate from real inference.
 
 | Evidence | Current state |
 |---|---|
-| WER/CER/timestamp/DER implementation | Synthetic fixtures only; validated in the ASR-eval CI workflow |
-| FLEURS data acquisition | Not downloaded by this harness |
-| Arabic ASR model comparison | **Blocked**: no authorized model/GPU benchmark run |
-| English/multilingual model comparison | **Blocked**: no authorized model benchmark run |
+| WER/CER/timestamp/DER implementation | Validated in the ASR-eval CI workflow |
+| FLEURS data acquisition | Pinned audio archive and TSV downloaded in CI; hashes and manifest retained |
+| Arabic ASR model comparison | Completed for 30 `ar_eg` clips/model in run [48737091031](https://github.com/zeiad6/subtitleedit/actions/runs/48737091031); not a full 428-clip result |
+| English/multilingual model comparison | **Not run**; `en_us` is only sourced |
 | Gulf, Levantine, North African, Yemeni and other dialect datasets | **Blocked**: no appropriately licensed, pinned source has been established |
-| CUDA/TensorRT/VRAM/load-time measurements | **Blocked**: no authorized GPU execution environment |
-| CPU RTF/RAM measurements | **Not run**; a future inference runner must produce them |
+| CUDA/TensorRT/VRAM/load-time measurements | **Blocked**: no authorized GPU execution environment; separate model-load time is not measured |
+| CPU RTF/RAM measurements | Completed in the same run; timing is process-per-clip and includes initialization |
 
-No score from the synthetic fixture may be presented as model quality.
+See `AUDIT/ASR_BENCHMARKS.md` and `AUDIT/results/fleurs-ar_eg-crisp-0.8.56-30/` for the actual rates and limitations. No score from the synthetic fixture is presented as model quality.
 
 ## Licensed dataset source identified for a future run
 
@@ -28,11 +28,11 @@ At that revision the dataset is licensed **CC-BY-4.0**. The test splits contain 
 
 A future runner must retain the dataset revision, license and attribution, record each source archive/audio SHA-256 in a manifest, and make the manifest a CI artifact. Pinning a revision is necessary but not sufficient: an input manifest must prove which bytes were actually scored.
 
-## Executable CPU runner added; real results still require a dispatch
+## Executable CPU runner and retained result
 
 `fleurs_crisp.py` implements the controlled download/scoring path for CrispASR v0.8.56 on Ubuntu x64, Rumble-2-Flash Q8_0 and Qwen3-ASR 0.6B Q4_K. It verifies the engine, model and FLEURS audio archive hashes, extracts only selected clips, preserves per-clip logs and emits `manifest.json`, `comparison.json`, per-model `input.json`/`output.json` and `runtime.json`.
 
-The manual GitHub Actions workflow is `.github/workflows/asr-fleurs.yml`. Start with two clips; increase only after the output format and all clips pass. Timing uses one fresh process per clip and therefore includes initialization each time; it is not persistent-server throughput. No result is claimed before an artifact from that workflow is reviewed.
+The GitHub Actions workflow is `.github/workflows/asr-fleurs.yml`. A two-clip smoke validated the output format, then the 30-clip comparison completed with no failed clips. Timing uses one fresh process per clip and therefore includes initialization each time; it is not persistent-server throughput. The reviewed result is retained under `AUDIT/results/fleurs-ar_eg-crisp-0.8.56-30/`.
 
 ## Controlled comparison design
 
@@ -47,7 +47,7 @@ For every baseline/candidate or engine comparison:
 7. Score strict and normalized WER/CER with this harness. Publish raw edit counts and undefined rows alongside rates.
 8. Retain the exact input/output JSON, engine logs, failures and environment manifest as artifacts.
 
-A leaderboard may be added only after those artifacts exist. “Best Arabic”, “best CPU”, “best NVIDIA GPU”, “best low-memory” and “best speed/accuracy balance” are currently **not determined**.
+A broad leaderboard requires those artifacts across representative datasets and repeated runs. Rumble is lower on WER/CER and RTF **in this exact 30-clip comparison**, but “best Arabic”, “best multilingual”, “best CPU”, “best NVIDIA GPU”, “best low-memory” and “best speed/accuracy balance” remain **not universally determined**.
 
 ## Metrics required from a real inference runner
 

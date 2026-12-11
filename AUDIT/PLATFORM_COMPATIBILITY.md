@@ -259,7 +259,7 @@ See `THIRD-PARTY-NOTICES.md` and `MODEL-LICENSES.md`.
 
 ## 7. GitHub-hosted cross-platform validation (current)
 
-The local-only limitations above are historical and must not be used to erase newer cloud evidence. On `2b642c4eb5`, [Validation run 48725268011](https://github.com/zeiad6/subtitleedit/actions/runs/48725268011) succeeded.
+The local-only limitations above are historical and must not be used to erase newer cloud evidence. On `a3c2b35ffe`, [Validation run 48737090897](https://github.com/zeiad6/subtitleedit/actions/runs/48737090897) succeeded.
 
 | Leg | Validation performed | Result |
 |---|---|---|

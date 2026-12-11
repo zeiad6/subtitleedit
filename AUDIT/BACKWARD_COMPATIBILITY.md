@@ -32,7 +32,7 @@ No installer step may delete user settings, model files, dictionaries, OCR train
 
 ## Verification evidence
 
-- The complete four-shard Tests workflow succeeded on `2b642c4eb5` ([run 48725268340](https://github.com/zeiad6/subtitleedit/actions/runs/48725268340)).
+- The complete four-shard Tests workflow succeeded on `a3c2b35ffe` ([run 48737096727](https://github.com/zeiad6/subtitleedit/actions/runs/48737096727)).
 - Google Lens settings persistence and fail-closed request behavior are covered by `tests/UI/Features/Ocr/GoogleLensApiKeyTests.cs`.
 - English/Arabic parity is enforced by `ArabicTranslationCoverageTests`.
 - Archive verification is covered by `tests/UI/Logic/Download/DownloadServiceIntegrityTests.cs` using invalid in-memory payloads, not real model downloads.

@@ -59,8 +59,8 @@ Those numbers are environment-specific historical observations. They are not pro
 
 | Area | Status |
 |---|---|
-| Arabic ASR inference time/RTF | Not run |
-| Peak ASR RAM/VRAM | Not run; no authorized model/GPU benchmark environment |
+| Arabic ASR inference time/RTF | Measured for 30 `ar_eg` clips/model: Rumble 0.23847, Qwen3 0.27800 process-per-clip RTF; see `ASR_BENCHMARKS.md` and its run artifact |
+| Peak ASR RAM/VRAM | Peak RSS measured for those CPU processes (1,208,436 vs 1,207,300 KiB); VRAM not measured because no GPU was used |
 | UI frame rate/GPU compositing | Not measured |
 | Model-download throughput at multi-GB scale | Not measured; resume/integrity logic is tested with controlled responses |
 | Windows/macOS performance | Not measured; successful package/runtime checks are compatibility evidence, not timing evidence |
