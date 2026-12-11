@@ -2,8 +2,8 @@ name: ASR FLEURS CPU benchmark (manual)
 
 # Real CPU inference over public CC-BY-4.0 FLEURS ar_eg data. No secrets, GPU
 # claim or paid infrastructure. Every engine/model/audio archive is hash-checked.
-# A two-clip smoke runs only when this runner changes on an engineering branch;
-# larger counts remain a manual choice once the workflow is on the default branch.
+# A 30-clip comparison runs only when this runner changes on an engineering branch;
+# other counts remain a manual choice once the workflow is on the default branch.
 on:
   push:
     branches:
@@ -67,7 +67,7 @@ jobs:
       - name: Download, verify and evaluate the selected clips
         env:
           MODEL_CHOICE: ${{ inputs.models || 'both' }}
-          CLIP_COUNT: ${{ inputs.clips || '2' }}
+          CLIP_COUNT: ${{ inputs.clips || '30' }}
         run: |
           set -euo pipefail
           case "$MODEL_CHOICE" in
@@ -85,7 +85,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: asr-fleurs-ar_eg-${{ inputs.clips || '2' }}-clips
+          name: asr-fleurs-ar_eg-${{ inputs.clips || '30' }}-clips
           path: |
             asr-fleurs-results/
             tools/asr-eval/test-results.json
