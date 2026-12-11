@@ -69,6 +69,11 @@ public class Qwen3AsrCppDownloadService : IQwen3AsrCppDownloadService
     public async Task DownloadEngine(Stream stream, IProgress<float>? progress, CancellationToken cancellationToken, bool useVulkan = false)
     {
         await DownloadHelper.DownloadFileAsync(_httpClient, GetUrl(useVulkan), stream, progress, cancellationToken);
+        await DownloadHashManager.VerifyDownloadAsync(
+            stream,
+            DownloadHashManager.ResolveQwen3AsrCppKey(useVulkan),
+            "Qwen3 ASR.cpp",
+            cancellationToken);
     }
 
     private static string GetUrl(bool useVulkan)
