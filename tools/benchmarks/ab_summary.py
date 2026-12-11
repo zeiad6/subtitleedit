@@ -82,6 +82,7 @@ def load_run(label, directory):
         "report": None,
         "host_environment": None,
         "methods": {},
+        "invalid_benchmarks": [],
         "errors": [],
     }
     if not directory.is_dir():
@@ -108,8 +109,18 @@ def load_run(label, directory):
                 raise ValueError("Benchmarks[%d].Method must be a nonempty string" % index)
             if method in result["methods"]:
                 raise ValueError("duplicate benchmark Method: %s" % method)
-            statistics = benchmark["Statistics"]
-            confidence = statistics["ConfidenceInterval"]
+            statistics = benchmark.get("Statistics")
+            if not isinstance(statistics, dict):
+                reason = (
+                    "%s has no Statistics; the benchmark did not produce measurements "
+                    "(build/run failed or was skipped)" % method
+                )
+                result["invalid_benchmarks"].append({"method": method, "reason": reason})
+                result["errors"].append(reason)
+                continue
+            confidence = statistics.get("ConfidenceInterval")
+            if not isinstance(confidence, dict):
+                raise ValueError("%s has no usable ConfidenceInterval" % method)
             measurements = benchmark.get("Measurements", [])
             if not isinstance(measurements, list):
                 raise ValueError("%s.Measurements must be an array" % method)
@@ -131,7 +142,8 @@ def load_run(label, directory):
                 "measurements": measurements,
             }
     except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
-        result["methods"] = {}
+        # Preserve any valid methods parsed before a later malformed entry: partial
+        # raw evidence is useful even though the run must not receive a decision.
         result["errors"].append("cannot parse %s: %s" % (path, error))
     return result
 

@@ -69,6 +69,9 @@ jobs:
       # heuristic warmup, 2% relative-error target). If a future profiler needs a smoke job it has
       # to say so and may carry no significance claim.
       BDN_JOB: Default
+      # The UI/seconv dependency graph can exceed BDN's 120 s default build limit
+      # on a hosted runner. This bounds the build, not the measured workload.
+      BDN_BUILD_TIMEOUT: '600'
       AB_ROOT: /tmp/se-ab
       # The repo's own gate on outbound connections; also keeps the two runs byte-identical.
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
@@ -304,6 +307,7 @@ jobs:
           set -euo pipefail
           dotnet run -c Release --no-build --no-restore --project UiBenchmarks.csproj -- \
             --filter "$BDN_FILTER" --job "$BDN_JOB" \
+            --buildTimeout "$BDN_BUILD_TIMEOUT" \
             --exporters FullJSON Markdown \
             --artifacts "$AB_ROOT/results/candidate-1"
 
@@ -313,6 +317,7 @@ jobs:
           set -euo pipefail
           dotnet run -c Release --no-build --no-restore --project UiBenchmarks.csproj -- \
             --filter "$BDN_FILTER" --job "$BDN_JOB" \
+            --buildTimeout "$BDN_BUILD_TIMEOUT" \
             --exporters FullJSON Markdown \
             --artifacts "$AB_ROOT/results/baseline"
 
@@ -322,6 +327,7 @@ jobs:
           set -euo pipefail
           dotnet run -c Release --no-build --no-restore --project UiBenchmarks.csproj -- \
             --filter "$BDN_FILTER" --job "$BDN_JOB" \
+            --buildTimeout "$BDN_BUILD_TIMEOUT" \
             --exporters FullJSON Markdown \
             --artifacts "$AB_ROOT/results/candidate-2"
 
