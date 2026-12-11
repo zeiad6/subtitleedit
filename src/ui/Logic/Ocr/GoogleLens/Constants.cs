@@ -5,8 +5,7 @@ namespace Nikse.SubtitleEdit.Logic.Ocr.GoogleLens;
 public class Constants
 {
     public const string LENS_PROTO_ENDPOINT = "https://lensfrontend-pa.googleapis.com/v1/crupload";
-    public const string LENS_API_KEY = "AIzaSyDr2UxVnv_U85AbhhY8XSHSIavUW0DC-sY";
-    
+
     public const string LENS_ENDPOINT = "https://lens.google.com/v3/upload";
     public const string LENS_API_ENDPOINT = "https://lens.google.com/uploadbyurl";
 

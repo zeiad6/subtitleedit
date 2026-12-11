@@ -68,6 +68,25 @@ Subtitle files are untrusted input. The parsers in `src/libse` are the largest a
 (429 format handlers). If you are fuzzing them, a crash that is reachable from
 `Subtitle.Parse` on a file the user opens is in scope even when you cannot show code execution.
 
+## Embedded credentials
+
+The app ships **no vendor API keys**. Every engine that needs one (Google Translate, Mistral, Google
+Vision, Google Lens) reads it from the user's own settings, and offline mode blocks non-loopback
+requests by default.
+
+One Google Lens API key was historically compiled into
+`src/ui/Logic/Ocr/GoogleLens/Constants.cs`. It was reachable by anyone holding a build, so it is now
+removed with no fallback, and users enter their own key in the OCR window.
+
+- **The exposed credential must be rotated.** It remains readable in the git history of this
+  repository, so it is treated as compromised. Rotation is an action for the credential's owner and
+  is **not** claimed here; nothing in this tree should be read as "already rotated".
+- This section is the record of the finding. It is not a baseline to suppress it, and no scanner
+  rule should be muted to hide the historical occurrence.
+- A source scan test (`tests/UI/Features/Ocr/GoogleLensApiKeyTests.cs`) fails the build if a Google
+  API key pattern is reintroduced anywhere under `src`, and the engine fails closed before any HTTP
+  request when the key is empty.
+
 ## Build and release integrity
 
 - Release binaries are built by the `Build and release UI` workflow from a tagged commit.

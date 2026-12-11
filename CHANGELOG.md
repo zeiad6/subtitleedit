@@ -94,6 +94,20 @@ This file records the changes made in this derivative. Upstream's own history li
 
 ### Security
 
+- **Removed the embedded Google Lens API key.** The constant in
+  `src/ui/Logic/Ocr/GoogleLens/Constants.cs` was compiled into every build and readable by anyone
+  holding one, so it is deleted outright — no fallback value, no replacement constant. The key is
+  now the user's own: `SeOcr.GoogleLensApiKey`, empty by default, entered in a password-masked field
+  next to the Google Lens language selector and persisted with the rest of the OCR settings.
+  `LensCore.SendProtoRequest` resolves that setting and throws a localized, actionable message
+  before any request is built, so a missing key can no longer masquerade as a server-side 403. The
+  standalone (downloaded) Google Lens engine is untouched, as are all other engines and the selected
+  language. Existing users must enter their own key — see the migration note in
+  [`SECURITY.md`](SECURITY.md). The previously exposed credential is still reachable in git history;
+  it is treated as compromised and **must be rotated by its owner** — rotation is not claimed here.
+  Covered by a source scan that keeps a Google API key pattern out of `src`, a settings roundtrip
+  test, and a request-construction test proving no request is made and nothing is logged when the
+  key is empty (`tests/UI/Features/Ocr/GoogleLensApiKeyTests.cs`).
 - Trivy `fs` scan: 0 vulnerabilities, 0 secrets, 0 misconfigurations across 12 manifests.
 - NuGet vulnerability audit clean for all 8 projects.
 - No telemetry: `Microsoft.ApplicationInsights` appears only in test output, transitively via
