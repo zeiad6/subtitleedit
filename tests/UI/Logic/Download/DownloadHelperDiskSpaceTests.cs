@@ -347,6 +347,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
             timeoutSeconds: 30,
             destinationPath: destination,
             freeSpaceProbe: new FakeProbe(Content.Length + Margin));
+        await stream.DisposeAsync();
 
         Assert.Equal(Content, await ReadAllBytesShared(destination, TestContext.Current.CancellationToken));
         Assert.Equal(1f, progress.Last);
@@ -371,6 +372,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
             timeoutSeconds: 30,
             destinationPath: destination,
             freeSpaceProbe: new FakeProbe(1));
+        await stream.DisposeAsync();
 
         Assert.Equal(Content, await ReadAllBytesShared(destination, TestContext.Current.CancellationToken));
     }
@@ -396,6 +398,7 @@ public class DownloadHelperDiskSpaceTests : IDisposable
             timeoutSeconds: 30,
             destinationPath: destination,
             freeSpaceProbe: new FakeProbe(Content.Length - 7 + Margin));
+        await stream.DisposeAsync();
 
         Assert.Contains("bytes=7-", handler.RangeHeaders);
         Assert.Equal(Content, await ReadAllBytesShared(destination, TestContext.Current.CancellationToken));

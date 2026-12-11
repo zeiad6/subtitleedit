@@ -60,7 +60,7 @@ public class DownloadSpaceCheckTests
     [Fact]
     public void TheRequiredBytesIncludeTheSafetyMarginAndNothingElse()
     {
-        var probe = new FakeProbe(1000);
+        var probe = new FakeProbe(500 - 100 + Margin);
 
         var check = DownloadSpace.Check("/tmp/model.bin", 500, 100, probe);
 
