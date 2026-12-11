@@ -28,6 +28,12 @@ At that revision the dataset is licensed **CC-BY-4.0**. The test splits contain 
 
 A future runner must retain the dataset revision, license and attribution, record each source archive/audio SHA-256 in a manifest, and make the manifest a CI artifact. Pinning a revision is necessary but not sufficient: an input manifest must prove which bytes were actually scored.
 
+## Executable CPU runner added; real results still require a dispatch
+
+`fleurs_crisp.py` implements the controlled download/scoring path for CrispASR v0.8.56 on Ubuntu x64, Rumble-2-Flash Q8_0 and Qwen3-ASR 0.6B Q4_K. It verifies the engine, model and FLEURS audio archive hashes, extracts only selected clips, preserves per-clip logs and emits `manifest.json`, `comparison.json`, per-model `input.json`/`output.json` and `runtime.json`.
+
+The manual GitHub Actions workflow is `.github/workflows/asr-fleurs.yml`. Start with two clips; increase only after the output format and all clips pass. Timing uses one fresh process per clip and therefore includes initialization each time; it is not persistent-server throughput. No result is claimed before an artifact from that workflow is reviewed.
+
 ## Controlled comparison design
 
 For every baseline/candidate or engine comparison:
