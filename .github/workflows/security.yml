@@ -157,7 +157,7 @@ jobs:
         run: |
           set -euo pipefail
           dotnet restore SubtitleEdit.sln --force -p:AuditPipeline=true -p:NuGetAuditMode=all \
-            -p:WarningsAsErrors="NU1900,NU1901,NU1902,NU1903,NU1904,NU1905"
+            -p:WarningsAsErrors="NU1900%3BNU1901%3BNU1902%3BNU1903%3BNU1904%3BNU1905"
 
   # Trivy over the working tree: vulnerabilities, secrets and misconfigurations in one run.
   # The SARIF copy goes to the code scanning dashboard, which is the only reason this job
