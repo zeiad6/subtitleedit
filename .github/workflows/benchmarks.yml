@@ -28,7 +28,7 @@ name: Benchmarks A/B (seconv end-to-end)
 #   * Artifacts (FullJSON, Markdown, the BenchmarkDotNet log, the run manifest and every
 #     environment/commit/input hash) are uploaded with `if: !cancelled()`; the baseline worktree and
 #     the temp folders are removed with `if: always()`. Nothing is written inside the repository:
-#     every `--artifacts` path and the input file live under $RUNNER_TEMP, and BenchmarkDotNet's
+#     every `--artifacts` path and the input file live under /tmp/se-ab, and BenchmarkDotNet's
 #     generated project lands in the worktree's own (gitignored) bin/ folder, which is why the final
 #     `git status --porcelain` must be empty.
 #   * No model, no media, no weights: the only input is a deterministic 50,000-cue .srt generated
@@ -69,13 +69,13 @@ jobs:
       # heuristic warmup, 2% relative-error target). If a future profiler needs a smoke job it has
       # to say so and may carry no significance claim.
       BDN_JOB: Default
-      AB_ROOT: ${{ runner.temp }}/se-ab
+      AB_ROOT: /tmp/se-ab
       # The repo's own gate on outbound connections; also keeps the two runs byte-identical.
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
       # Documented harness hook: the single-file rows read this file instead of generating a
       # fixture, so the 50k input has a recorded hash instead of an implicit one.
-      SE_BENCH_SUBTITLE: ${{ runner.temp }}/se-ab/input/big.srt
+      SE_BENCH_SUBTITLE: /tmp/se-ab/input/big.srt
 
     steps:
       - name: Check out candidate HEAD
@@ -149,21 +149,21 @@ jobs:
           set -euo pipefail
           src="$GITHUB_WORKSPACE/tests/benchmarks"
           dst="$AB_ROOT/baseline/tests/benchmarks"
-          files="SeConvEndToEndBenchmarks.cs UiBenchmarks.csproj"
+          files=(SeConvEndToEndBenchmarks.cs UiBenchmarks.csproj)
 
-          for f in $files; do
+          for f in "${files[@]}"; do
             test -f "$src/$f" || { echo "missing harness file: $src/$f" >&2; exit 1; }
           done
 
           # Hash on the candidate side, then copy, then prove the bytes are identical.
-          ( cd "$src" && sha256sum $files ) | tee "$AB_ROOT/env/harness-sha256-candidate-side.txt"
-          for f in $files; do
+          ( cd "$src" && sha256sum "${files[@]}" ) | tee "$AB_ROOT/env/harness-sha256-candidate-side.txt"
+          for f in "${files[@]}"; do
             cp "$src/$f" "$dst/$f"
           done
-          for f in $files; do
+          for f in "${files[@]}"; do
             cmp "$src/$f" "$dst/$f"
           done
-          ( cd "$dst" && sha256sum $files ) | tee "$AB_ROOT/env/harness-sha256-baseline-side.txt"
+          ( cd "$dst" && sha256sum "${files[@]}" ) | tee "$AB_ROOT/env/harness-sha256-baseline-side.txt"
 
           # Proof that the baseline tree differs from its own commit by exactly these two files and
           # nothing else - in particular no file under src/ was touched.
@@ -306,7 +306,7 @@ jobs:
             --artifacts "$AB_ROOT/results/candidate-1"
 
       - name: Run baseline
-        working-directory: ${{ runner.temp }}/se-ab/baseline/tests/benchmarks
+        working-directory: ${{ env.AB_ROOT }}/baseline/tests/benchmarks
         run: |
           set -euo pipefail
           dotnet run -c Release --no-build --no-restore --project UiBenchmarks.csproj -- \
@@ -372,9 +372,9 @@ jobs:
         with:
           name: benchmarks-seconv-ab
           path: |
-            ${{ runner.temp }}/se-ab/results
-            ${{ runner.temp }}/se-ab/env
-            ${{ runner.temp }}/se-ab/input
+            ${{ env.AB_ROOT }}/results
+            ${{ env.AB_ROOT }}/env
+            ${{ env.AB_ROOT }}/input
           if-no-files-found: warn
 
       - name: Clean up worktree and temp (always)
