@@ -126,6 +126,8 @@ jobs:
         run: |
           Get-ChildItem -Path "./publish/windows-x64/" -Recurse -Include *.pdb | Remove-Item -Force
           Get-ChildItem -Path "./publish/windows-arm64/" -Recurse -Include *.pdb | Remove-Item -Force
+          Remove-Item "./publish/windows-x64/libse.xml" -Force -ErrorAction SilentlyContinue
+          Remove-Item "./publish/windows-arm64/libse.xml" -Force -ErrorAction SilentlyContinue
 
       - name: Create Windows ZIP packages
         run: |
@@ -188,6 +190,7 @@ jobs:
             -p:InformationalVersion="$APP_VER_DISPLAY" \
             -o ./publish/macos-x64
           find "./publish/macos-x64/" -name "*.pdb" -type f -delete
+          rm -f "./publish/macos-x64/libse.xml"
 
       - name: Publish macOS ARM64
         run: |
@@ -198,6 +201,7 @@ jobs:
             -p:InformationalVersion="$APP_VER_DISPLAY" \
             -o ./publish/macos-arm64
           find "./publish/macos-arm64/" -name "*.pdb" -type f -delete
+          rm -f "./publish/macos-arm64/libse.xml"
 
       - name: Create macOS ZIP packages
         run: |
@@ -278,6 +282,7 @@ jobs:
         run: |
           find "./publish/linux-x64/" -name "*.pdb" -type f -delete
           find "./publish/linux-arm64/" -name "*.pdb" -type f -delete
+          rm -f "./publish/linux-x64/libse.xml" "./publish/linux-arm64/libse.xml"
 
       - name: Create Linux TAR packages
         run: |
