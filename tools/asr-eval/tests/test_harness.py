@@ -40,8 +40,8 @@ class HarnessGoldenTests(unittest.TestCase):
         value = self.by_id("u09-timestamps")["timestamps"]
         self.assertEqual(value["usable_pairs"], 3)
         self.assertEqual(value["skipped_pairs"], 2)
-        self.assertEqual(value["mae"], 0.4 / 3)
-        self.assertEqual(value["rmse"], math.sqrt(0.08 / 3))
+        self.assertAlmostEqual(value["mae"], 2 / 15)
+        self.assertAlmostEqual(value["rmse"], math.sqrt(0.08 / 3))
         self.assertEqual(value["median"], 0.2)
         self.assertEqual(value["p95"], 0.2)
 

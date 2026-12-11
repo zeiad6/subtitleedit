@@ -206,13 +206,17 @@ class AggregateRates:
     utterances_evaluated: int
     utterances_undefined: int
 
+    @property
+    def distance(self):
+        return self.substitutions + self.deletions + self.insertions
+
     def to_dict(self):
         return {
             "substitutions": self.substitutions,
             "deletions": self.deletions,
             "insertions": self.insertions,
             "reference_length": self.reference_length,
-            "distance": self.substitutions + self.deletions + self.insertions,
+            "distance": self.distance,
             "rate": self.rate,
             "undefined_reason": self.undefined_reason,
             "utterances_evaluated": self.utterances_evaluated,

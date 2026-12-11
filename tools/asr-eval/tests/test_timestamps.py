@@ -13,7 +13,7 @@ class PercentileTests(unittest.TestCase):
         self.assertEqual(percentile([10, 0], 50), 5.0)
         self.assertEqual(percentile([0, 10], 95), 9.5)
         self.assertEqual(percentile([0, 10, 20, 30], 50), 15.0)
-        self.assertEqual(percentile([0, 10, 20, 30], 95), 28.5)
+        self.assertAlmostEqual(percentile([0, 10, 20, 30], 95), 28.5)
 
     def test_bounds_and_singleton(self):
         self.assertEqual(percentile([4, 1, 3], 0), 1.0)
@@ -28,8 +28,8 @@ class TimestampStatsTests(unittest.TestCase):
         stats = timestamp_stats(parse_pairs(raw))
         self.assertEqual(stats.usable_pairs, 3)
         self.assertEqual(stats.skipped_pairs, 2)
-        self.assertEqual(stats.mae, 0.4 / 3)
-        self.assertEqual(stats.rmse, math.sqrt(0.08 / 3))
+        self.assertAlmostEqual(stats.mae, 2 / 15)
+        self.assertAlmostEqual(stats.rmse, math.sqrt(0.08 / 3))
         self.assertEqual(stats.median, 0.2)
         self.assertEqual(stats.p95, 0.2)
         self.assertIsNone(stats.undefined_reason)

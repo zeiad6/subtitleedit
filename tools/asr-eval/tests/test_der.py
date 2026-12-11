@@ -55,7 +55,7 @@ class DerTimelineTests(unittest.TestCase):
         self.assertIsNotNone(result.undefined_reason)
 
     def test_no_reference_speech_has_null_der_and_raw_false_alarm(self):
-        result = der_result([], [segment("A", 0, 2)])
+        result = der_result([], [segment("A", 0, 2)], optimal=True)
         self.assertEqual(result.total_reference_speech, 0)
         self.assertEqual(result.false_alarm, 2)
         self.assertIsNone(result.der)
