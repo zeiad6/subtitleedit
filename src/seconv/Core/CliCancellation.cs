@@ -46,6 +46,53 @@ internal static class CliCancellation
         return new Subscription(() => Console.CancelKeyPress -= OnCancelKeyPress);
     }
 
+    /// <summary>
+    /// Links a token handed to a command by its caller into this run's source, so a host that
+    /// runs a command in-process (Spectre's <c>CommandApp.Run(args, token)</c> forwards the
+    /// token to <c>ExecuteAsync</c>) cancels exactly like Ctrl+C does: the same flags the
+    /// converter polls, the same "stop between files" points, the same exit code. The convert
+    /// command accepted the parameter and ignored it, which left an embedded host with no way
+    /// to stop a run.
+    /// <para>
+    /// A no-op for a token that can never cancel, and for the CLI path where the token already
+    /// is <see cref="Token"/> - the second Ctrl+C stays the only force-delete path, because a
+    /// host cancel takes the same graceful stop (the first Ctrl+C), never the kill one.
+    /// </para>
+    /// </summary>
+    public static IDisposable LinkHostToken(CancellationToken hostToken)
+    {
+        if (!hostToken.CanBeCanceled || hostToken == Token)
+        {
+            return NoOp;
+        }
+
+        // Cancel the source the run polls, not this method's caller: every CliCancellation
+        // consumer (the converter's ThrowIfCancellationRequested, its catch filters, the
+        // translate runner) keeps working unchanged. An already-cancelled token fires the
+        // callback synchronously here, which is what stops a run before its first file.
+        var registration = hostToken.Register(static () => CancelRunSource());
+
+        return new Subscription(() => registration.Dispose());
+    }
+
+    /// <summary>
+    /// Reads the current source at fire time, so a <c>Listen</c> that re-armed in between
+    /// still cancels the source the run actually polls.
+    /// </summary>
+    private static void CancelRunSource()
+    {
+        try
+        {
+            _source.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // A replaced source is already gone; the run polls the new one.
+        }
+    }
+
+    private static readonly IDisposable NoOp = new Subscription(static () => { });
+
     private sealed class Subscription(Action dispose) : IDisposable
     {
         public void Dispose() => dispose();

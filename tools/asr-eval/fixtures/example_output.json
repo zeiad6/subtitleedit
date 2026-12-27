@@ -1,0 +1,641 @@
+{
+  "aggregate": {
+    "normalized": {
+      "cer": {
+        "deletions": 0,
+        "distance": 1,
+        "insertions": 0,
+        "rate": 0.010869565217391304,
+        "reference_length": 92,
+        "substitutions": 1,
+        "undefined_reason": null,
+        "utterances_evaluated": 10,
+        "utterances_undefined": 1
+      },
+      "wer": {
+        "deletions": 0,
+        "distance": 1,
+        "insertions": 0,
+        "rate": 0.045454545454545456,
+        "reference_length": 22,
+        "substitutions": 1,
+        "undefined_reason": null,
+        "utterances_evaluated": 10,
+        "utterances_undefined": 1
+      }
+    },
+    "strict": {
+      "cer": {
+        "deletions": 11,
+        "distance": 15,
+        "insertions": 0,
+        "rate": 0.14563106796116504,
+        "reference_length": 103,
+        "substitutions": 4,
+        "undefined_reason": null,
+        "utterances_evaluated": 10,
+        "utterances_undefined": 1
+      },
+      "wer": {
+        "deletions": 0,
+        "distance": 8,
+        "insertions": 0,
+        "rate": 0.36363636363636365,
+        "reference_length": 22,
+        "substitutions": 8,
+        "undefined_reason": null,
+        "utterances_evaluated": 10,
+        "utterances_undefined": 1
+      }
+    }
+  },
+  "input": {
+    "dataset": {
+      "language": "ar",
+      "name": "synthetic-fixture",
+      "notes": "Hand-written strings that exercise the documented normalization rules plus speaker-overlap and timestamp edge cases. Synthetic harness self-test data: NOT a dataset sample and NOT a model output."
+    },
+    "models": [
+      {
+        "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "hash_source": "placeholder: no model was run to produce these hypotheses, so no real hash exists. The harness copies whatever hash the input declares and verifies nothing (no downloads).",
+        "id": "example-model-not-run"
+      }
+    ],
+    "modes": [
+      "strict",
+      "normalized"
+    ],
+    "sha256": "612bce0f70df64f34a37eea61b84149dba42c3e6cbe31c18e2879cb42317e1be"
+  },
+  "schema_version": "1.0",
+  "tool": {
+    "name": "asr-eval",
+    "version": "0.1.0"
+  },
+  "utterances": [
+    {
+      "audio": {
+        "duration_seconds": 2.4,
+        "path": "u01.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "u01-identical-control",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 8,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 2,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 8,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 2,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "diarization": null,
+      "id": "u02-diacritics",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 2,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 1,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 3,
+            "distance": 3,
+            "insertions": 0,
+            "rate": 0.6,
+            "reference_length": 5,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 1,
+            "insertions": 0,
+            "rate": 1.0,
+            "reference_length": 1,
+            "substitutions": 1,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "diarization": null,
+      "id": "u03-tatweel",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 5,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 1,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 6,
+            "distance": 6,
+            "insertions": 0,
+            "rate": 0.5454545454545454,
+            "reference_length": 11,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 1,
+            "insertions": 0,
+            "rate": 1.0,
+            "reference_length": 1,
+            "substitutions": 1,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "diarization": null,
+      "id": "u04-alef-hamza",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 12,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 3,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 0,
+            "distance": 1,
+            "insertions": 0,
+            "rate": 0.08333333333333333,
+            "reference_length": 12,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 1,
+            "insertions": 0,
+            "rate": 0.3333333333333333,
+            "reference_length": 3,
+            "substitutions": 1,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "diarization": null,
+      "id": "u05-yeh-preserved",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 1,
+            "insertions": 0,
+            "rate": 0.2,
+            "reference_length": 5,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 1,
+            "insertions": 0,
+            "rate": 1.0,
+            "reference_length": 1,
+            "substitutions": 1,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 0,
+            "distance": 1,
+            "insertions": 0,
+            "rate": 0.2,
+            "reference_length": 5,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 1,
+            "insertions": 0,
+            "rate": 1.0,
+            "reference_length": 1,
+            "substitutions": 1,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "diarization": null,
+      "id": "u06-ascii-case",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 13,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 3,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 0,
+            "distance": 2,
+            "insertions": 0,
+            "rate": 0.15384615384615385,
+            "reference_length": 13,
+            "substitutions": 2,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 2,
+            "insertions": 0,
+            "rate": 0.6666666666666666,
+            "reference_length": 3,
+            "substitutions": 2,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "diarization": null,
+      "id": "u07-punctuation-arabic",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 13,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 4,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 2,
+            "distance": 2,
+            "insertions": 0,
+            "rate": 0.13333333333333333,
+            "reference_length": 15,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 2,
+            "insertions": 0,
+            "rate": 0.5,
+            "reference_length": 4,
+            "substitutions": 2,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "diarization": null,
+      "id": "u08-empty-reference",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 4,
+            "insertions": 4,
+            "rate": null,
+            "reference_length": 0,
+            "substitutions": 0,
+            "undefined_reason": "reference is empty and the hypothesis is not: the rate is undefined (no reference length to divide by); the hypothesis contributes 4 insertion(s)"
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 1,
+            "insertions": 1,
+            "rate": null,
+            "reference_length": 0,
+            "substitutions": 0,
+            "undefined_reason": "reference is empty and the hypothesis is not: the rate is undefined (no reference length to divide by); the hypothesis contributes 1 insertion(s)"
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 0,
+            "distance": 4,
+            "insertions": 4,
+            "rate": null,
+            "reference_length": 0,
+            "substitutions": 0,
+            "undefined_reason": "reference is empty and the hypothesis is not: the rate is undefined (no reference length to divide by); the hypothesis contributes 4 insertion(s)"
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 1,
+            "insertions": 1,
+            "rate": null,
+            "reference_length": 0,
+            "substitutions": 0,
+            "undefined_reason": "reference is empty and the hypothesis is not: the rate is undefined (no reference length to divide by); the hypothesis contributes 1 insertion(s)"
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 6.0,
+        "path": "u09.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "u09-timestamps",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 16,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 3,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 16,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 3,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": {
+        "mae": 0.1333333333333333,
+        "median": 0.19999999999999996,
+        "p95": 0.19999999999999996,
+        "rmse": 0.16329931618554516,
+        "skipped_pairs": 2,
+        "undefined_reason": null,
+        "usable_pairs": 3
+      }
+    },
+    {
+      "diarization": {
+        "collar_seconds": 0.0,
+        "confusion": 0.0,
+        "der": 0.14285714285714285,
+        "false_alarm": 0.0,
+        "matched": 6.0,
+        "missed": 1.0,
+        "speaker_mapping": {
+          "h1": "A",
+          "h2": "B"
+        },
+        "speaker_mapping_mode": "provided",
+        "total_reference_speech": 7.0,
+        "undefined_reason": null
+      },
+      "id": "u10-speaker-provided-map",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 9,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 2,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 9,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 2,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "diarization": {
+        "collar_seconds": 0.0,
+        "confusion": 0.0,
+        "der": 0.14285714285714285,
+        "false_alarm": 0.0,
+        "matched": 6.0,
+        "missed": 1.0,
+        "speaker_mapping": {
+          "h1": "A",
+          "h2": "B"
+        },
+        "speaker_mapping_mode": "optimal",
+        "total_reference_speech": 7.0,
+        "undefined_reason": null
+      },
+      "id": "u11-speaker-optimal-mapping",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 9,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 2,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 9,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 2,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    }
+  ]
+}

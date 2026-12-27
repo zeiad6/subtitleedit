@@ -1,0 +1,53 @@
+name: Configuration
+description: Ask for help with settings, an engine, or a platform-specific setup
+title: "[Config]: "
+labels: ["question"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What you are trying to do
+      description: One or two sentences.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happens instead
+      description: Error text, or the behaviour that differs from what you expect.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version and install method
+      placeholder: "5.5.0, Flatpak on Ubuntu 24.04 x64"
+    validations:
+      required: true
+
+  - type: input
+    id: engine
+    attributes:
+      label: Engine involved, if any
+      description: STT, OCR, translation or TTS engine, and how it was installed.
+    validations:
+      required: false
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you already tried
+      description: Settings changed, engine re-downloaded, configuration reset, ...
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Help → Show error log, or the terminal output if you launch from a shell.
+      render: text
+    validations:
+      required: false

@@ -10,8 +10,13 @@ using Nikse.SubtitleEdit;
 using Nikse.SubtitleEdit.Core.Common;
 using Nikse.SubtitleEdit.Core.SubtitleFormats;
 using Nikse.SubtitleEdit.Features.Main;
+using Nikse.SubtitleEdit.Features.Main.MainHelpers;
 using Nikse.SubtitleEdit.Features.Options.Settings;
+using Nikse.SubtitleEdit.Features.Video.SpeechToText;
+using Nikse.SubtitleEdit.Logic;
 using Nikse.SubtitleEdit.Logic.Config;
+using Nikse.SubtitleEdit.Logic.Media;
+using Nikse.SubtitleEdit.UiLogic.AudioToText;
 using SkiaSharp;
 
 namespace UITests.Screenshots;
@@ -23,8 +28,8 @@ namespace UITests.Screenshots;
 ///
 /// These are not part of the normal suite: building the whole <see cref="MainView"/> takes about a
 /// minute, and the images are only needed when the documentation is regenerated. They run only when
-/// <c>SE_SCREENSHOTS=1</c> is set, and they are the source of <c>docs/screenshots/arabic-main.png</c>
-/// and <c>docs/screenshots/arabic-settings.png</c>:
+/// <c>SE_SCREENSHOTS=1</c> is set, and they are the source of <c>docs/screenshots/arabic-main.png</c>,
+/// <c>docs/screenshots/arabic-settings.png</c> and <c>docs/screenshots/arabic-speech-to-text.png</c>:
 ///
 /// <code>
 /// SE_SCREENSHOTS=1 SE_SCREENSHOT_DIR=/tmp/shots \
@@ -157,6 +162,7 @@ public class ArabicScreenshots
     {
         SkipUnlessEnabled();
         PrepareArabic();
+        Se.LoadLanguage();
         var services = BuildServices();
 
         var vm = services.GetRequiredService<SettingsViewModel>();
@@ -166,5 +172,75 @@ public class ArabicScreenshots
 
         SaveAndCheckArabic(window, "arabic-settings.png");
         window.Close();
+    }
+
+    /// <summary>
+    /// Arabic, right to left, and a speech-to-text window pinned to a view that needs nothing from
+    /// the machine: the Whisper CPP Vulkan backend and the "tiny.en" model, no video, no API key,
+    /// no media and no network. The Vulkan choice is a saved choice, so
+    /// <see cref="SpeechToTextViewModel"/> skips its hardware probe, and an uninstalled engine
+    /// renders exactly as it does on a fresh machine - the update check returns before any request.
+    /// </summary>
+    private static void PrepareArabicSpeechToText()
+    {
+        PrepareArabic();
+        Se.Settings.Tools.AudioToText.WhisperChoice = WhisperChoice.CppVulkan;
+        Se.Settings.Tools.AudioToText.WhisperModel = "tiny.en";
+
+        // Naming the translation is not loading it: the strings live in Se.Language, which the
+        // editor loads from MainView.Build. A window built outside that path - like this one -
+        // must load it itself or every label renders in the built-in English.
+        Se.LoadLanguage();
+    }
+
+    [AvaloniaFact]
+    public void RenderArabicSpeechToTextWindow()
+    {
+        SkipUnlessEnabled();
+
+        var language = Se.Settings.General.Language;
+        var rightToLeft = Se.Settings.Appearance.RightToLeft;
+        var whisperChoice = Se.Settings.Tools.AudioToText.WhisperChoice;
+        var whisperModel = Se.Settings.Tools.AudioToText.WhisperModel;
+
+        PrepareArabicSpeechToText();
+        var services = BuildServices();
+
+        var vm = new SpeechToTextViewModel(
+            services.GetRequiredService<IWindowService>(),
+            services.GetRequiredService<IFileHelper>(),
+            services.GetRequiredService<IFolderHelper>());
+
+        var window = new SpeechToTextWindow(vm) { Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            // The dialog path flips the text and table controls; the window-level direction is
+            // what the editor window sets for a right to left UI language
+            // (MainViewModel.ApplyLayoutDirectionForCurrentLanguage).
+            RightToLeftHelper.SetRightToLeftForDataGridAndText(window);
+            window.FlowDirection = FlowDirection.RightToLeft;
+            Dispatcher.UIThread.RunJobs();
+
+            // The appearance setting has to reach the window, not just the view model: everything
+            // inside the window inherits its flow direction.
+            Assert.Equal(FlowDirection.RightToLeft, window.FlowDirection);
+            Assert.NotNull(vm.SelectedEngine);
+
+            SaveAndCheckArabic(window, "arabic-speech-to-text.png");
+        }
+        finally
+        {
+            // Close even when an assertion above failed, so no window is left open over later tests.
+            window.Close();
+
+            Se.Settings.General.Language = language;
+            Se.Settings.Appearance.RightToLeft = rightToLeft;
+            Se.Settings.Tools.AudioToText.WhisperChoice = whisperChoice;
+            Se.Settings.Tools.AudioToText.WhisperModel = whisperModel;
+            Se.LoadLanguage(); // put the static translation back in step with the restored setting
+        }
     }
 }

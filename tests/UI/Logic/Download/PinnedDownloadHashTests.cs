@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using Nikse.SubtitleEdit.Logic.Download;
 
 namespace UITests.Logic.Download;
@@ -13,6 +13,11 @@ public class PinnedDownloadHashTests
 {
     public static IEnumerable<object[]> PinnedUrls()
     {
+        foreach (var url in WhisperDownloadService.AllWhisperXUrls)
+        {
+            yield return [url, WhisperDownloadService.GetHashKey(url)!];
+        }
+
         foreach (var url in FfmpegDownloadService.AllUrls)
         {
             yield return [url, FfmpegDownloadService.GetHashKey(url)!];

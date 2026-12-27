@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://subtitleedit.example/tools/asr-eval/input.schema.json",
+  "title": "asr-eval input document",
+  "description": "One evaluation input: the dataset, the models, and the per-utterance reference/hypothesis text, timestamps and speaker segments. Synthetic example: fixtures/example_input.json.",
+  "type": "object",
+  "required": ["schema_version", "dataset", "utterances"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Schema version implemented by this harness."
+    },
+    "dataset": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "language": {"type": "string"},
+        "source_revision": {
+          "type": "string",
+          "description": "Pinned dataset revision (commit or tag) the utterances came from."
+        },
+        "license": {"type": "string"},
+        "notes": {"type": "string"}
+      }
+    },
+    "models": {
+      "type": "array",
+      "description": "Models that produced the hypotheses. Hashes are copied verbatim into the output and are NOT verified by this tool (no downloads).",
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "hash": {"type": "string"},
+          "hash_source": {"type": "string"}
+        }
+      }
+    },
+    "modes": {
+      "type": "array",
+      "description": "Normalization modes to score. Defaults to both.",
+      "minItems": 1,
+      "items": {"enum": ["strict", "normalized"]}
+    },
+    "utterances": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/utterance"}
+    }
+  },
+  "$defs": {
+    "utterance": {
+      "type": "object",
+      "required": ["id", "reference_text", "hypothesis_text"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "reference_text": {"type": "string"},
+        "hypothesis_text": {"type": "string"},
+        "audio": {
+          "type": "object",
+          "required": ["duration_seconds"],
+          "additionalProperties": false,
+          "properties": {
+            "duration_seconds": {"type": "number", "minimum": 0},
+            "path": {"type": "string"},
+            "sample_rate_hz": {"type": "integer", "minimum": 1}
+          }
+        },
+        "timestamps": {"$ref": "#/$defs/timestamps"},
+        "speaker_segments": {"$ref": "#/$defs/speaker_segments"}
+      }
+    },
+    "timestamps": {
+      "type": "object",
+      "required": ["pairs"],
+      "additionalProperties": false,
+      "properties": {
+        "pairs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["reference_seconds", "hypothesis_seconds"],
+            "additionalProperties": false,
+            "properties": {
+              "reference_seconds": {"type": ["number", "null"]},
+              "hypothesis_seconds": {"type": ["number", "null"]}
+            }
+          }
+        }
+      }
+    },
+    "speaker_segments": {
+      "type": "object",
+      "required": ["reference", "hypothesis"],
+      "additionalProperties": false,
+      "properties": {
+        "reference": {
+          "type": "array",
+          "description": "May be empty; DER is then null with an explicit reason.",
+          "items": {"$ref": "#/$defs/segment"}
+        },
+        "hypothesis": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/segment"}
+        },
+        "collar_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Boundary forgiveness: adjacent same-speaker segments closer than this are merged. 0 by default."
+        },
+        "speaker_map": {
+          "type": "object",
+          "description": "Hypothesis speaker label -> reference speaker label.",
+          "additionalProperties": {"type": "string"}
+        },
+        "optimal_mapping": {
+          "type": "boolean",
+          "description": "Compute the one-to-one mapping that maximizes total overlap (exhaustive, <= 8 speakers per side)."
+        }
+      }
+    },
+    "segment": {
+      "type": "object",
+      "required": ["speaker", "start", "end"],
+      "additionalProperties": false,
+      "properties": {
+        "speaker": {"type": "string", "minLength": 1},
+        "start": {"type": "number", "minimum": 0},
+        "end": {"type": "number", "minimum": 0}
+      }
+    }
+  }
+}

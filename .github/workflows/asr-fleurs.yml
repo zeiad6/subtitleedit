@@ -1,0 +1,101 @@
+name: ASR FLEURS CPU benchmark (manual)
+
+# Real CPU inference over public CC-BY-4.0 FLEURS ar_eg/en_us data. No secrets,
+# GPU claim or paid infrastructure. Every engine/model/audio archive is hash-checked.
+# Runner changes evaluate both full test splits on an engineering branch; smaller
+# counts remain a manual choice once the workflow is on the default branch.
+on:
+  push:
+    branches:
+      - 'engineering/**'
+    paths:
+      - '.github/workflows/asr-fleurs.yml'
+      - 'tools/asr-eval/fleurs_crisp.py'
+      - 'tools/asr-eval/tests/test_fleurs_crisp.py'
+  workflow_dispatch:
+    inputs:
+      clips:
+        description: 'Leading clips per dataset (ar_eg max 428, en_us max 647; 0 means the full split)'
+        required: true
+        default: '0'
+        type: string
+      models:
+        description: 'Models to run on the same clips and CPU runner'
+        required: true
+        default: both
+        type: choice
+        options:
+          - both
+          - rumble-2-flash-q8_0
+          - qwen3-asr-0.6b-q4_k
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asr-fleurs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evaluate:
+    name: FLEURS ${{ matrix.dataset }} / CrispASR CPU
+    runs-on: ubuntu-24.04
+    timeout-minutes: 720
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dataset: ar_eg
+          - dataset: en_us
+    permissions:
+      contents: read
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Run offline parser/scorer tests first
+        working-directory: tools/asr-eval
+        run: python3 run_tests.py --json test-results.json
+
+      - name: Cache verified engine, model and FLEURS downloads
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: /tmp/asr-fleurs-work/cache
+          key: asr-fleurs-v2-crisp-0.8.56-${{ matrix.dataset }}-70bb2e84-rumble-q8-qwen-q4
+          restore-keys: asr-fleurs-v2-${{ matrix.dataset }}-
+
+      - name: Download, verify and evaluate the selected clips
+        env:
+          MODEL_CHOICE: ${{ inputs.models || 'both' }}
+          CLIP_COUNT: ${{ inputs.clips || '0' }}
+          DATASET_ID: ${{ matrix.dataset }}
+        run: |
+          set -euo pipefail
+          case "$MODEL_CHOICE" in
+            both) selected='rumble-2-flash-q8_0,qwen3-asr-0.6b-q4_k' ;;
+            rumble-2-flash-q8_0|qwen3-asr-0.6b-q4_k) selected="$MODEL_CHOICE" ;;
+            *) echo "::error::unsupported model choice: $MODEL_CHOICE"; exit 1 ;;
+          esac
+          python3 tools/asr-eval/fleurs_crisp.py \
+            --work-dir /tmp/asr-fleurs-work \
+            --output-dir "asr-fleurs-results/$DATASET_ID" \
+            --dataset "$DATASET_ID" \
+            --clips "$CLIP_COUNT" \
+            --models "$selected"
+
+      - name: Upload hypotheses, scores, runtime evidence and logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: asr-fleurs-${{ matrix.dataset }}-${{ inputs.clips || 'full' }}-clips
+          path: |
+            asr-fleurs-results/
+            tools/asr-eval/test-results.json
+            !asr-fleurs-results/**/*.wav
+          if-no-files-found: warn

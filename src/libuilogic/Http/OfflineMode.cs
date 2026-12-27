@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http;
 using Nikse.SubtitleEdit.Core.Common;
 using Nikse.SubtitleEdit.Core.Settings;
@@ -68,8 +68,14 @@ public static class OfflineMode
         // IsLoopback covers localhost, 127.0.0.0/8 and ::1. A custom hostname that resolves to
         // loopback is not detectable without a DNS lookup, and doing one here would itself be
         // network traffic, so it is treated as remote.
-        return uri.Host.Equals("0.0.0.0", StringComparison.OrdinalIgnoreCase) ||
-               uri.Host.Equals("[::]", StringComparison.OrdinalIgnoreCase);
+        //
+        // 0.0.0.0 and [::] are NOT loopback: they are the "listen on every interface" bind addresses
+        // a server is configured with, not addresses a client connects to. A socket opened to one of
+        // them is directed at whatever the OS considers the local host, which on a machine with an
+        // external interface is that interface - so exempting them would let a request for a
+        // wildcard address leave the machine's own network while offline mode is on. They are
+        // therefore treated as remote here, like any other non-loopback host.
+        return false;
     }
 
     /// <summary>
@@ -93,15 +99,199 @@ public static class OfflineMode
 /// <see cref="HttpClientHandler"/> with the offline gate in front of it, so every <see cref="HttpClient"/>
 /// built by <see cref="HttpClientFactoryWithProxy"/> inherits the rule without each caller remembering it.
 ///
-/// Redirects are followed inside the base handler; a loopback server that answers with a redirect to
-/// a remote host is the one path this does not re-check. Loopback is trusted, and a remote host can
-/// only be reached that way if local code chose to redirect there.
+/// Redirects are the one way a request can end up at a host the first check never saw: the base
+/// handler follows them inside the runtime, so a loopback model server that answers with a Location
+/// pointing off the machine would be contacted without the gate ever looking at the destination.
+/// This handler therefore follows redirects itself and checks every hop - the destination is gated,
+/// and https is never allowed to become http mid-chain. Offline mode being off removes the gate,
+/// not the chain: a request the user has allowed out is still followed, and the scheme rule holds
+/// either way.
 /// </summary>
 public sealed class OfflineModeHttpClientHandler : HttpClientHandler
 {
+    /// <summary>
+    /// How many hops a redirect chain may take before the request is abandoned. The base handler's
+    /// own default is far higher; five is enough for any server that actually wants to move a
+    /// request somewhere, and a chain longer than that is a loop.
+    /// </summary>
+    private const int MaxRedirects = 5;
+
+    /// <summary>
+    /// Requests smaller than this are buffered so a 307/308 can replay the body on the next hop,
+    /// the way the base handler does when it follows redirects itself. A larger body is left alone:
+    /// holding a whole upload in memory to serve a redirect that is never going to happen is the
+    /// wrong trade, and a redirect that then needs the body fails loudly instead of sending half
+    /// of one.
+    /// </summary>
+    private const long MaxBufferedRequestBody = 8 * 1024 * 1024;
+
+    public OfflineModeHttpClientHandler()
+    {
+        // A HttpClientHandler locks its properties once the first request has been sent, so this
+        // cannot be decided per request - and it does not need to be: following the chain here is
+        // what makes the gate see every hop, whether or not offline mode is on.
+        AllowAutoRedirect = false;
+    }
+
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         OfflineMode.ThrowIfBlocked(request.RequestUri);
-        return base.SendAsync(request, cancellationToken);
+        return SendCheckingEveryHopAsync(request, cancellationToken);
+    }
+
+    private async Task<HttpResponseMessage> SendCheckingEveryHopAsync(HttpRequestMessage original, CancellationToken cancellationToken)
+    {
+        // A redirect has to be able to send the body again, and the content stream is consumed by the
+        // first send. Only a body small enough to hold is made replayable (see MaxBufferedRequestBody).
+        await MakeSmallBodiesReplayableAsync(original, cancellationToken).ConfigureAwait(false);
+
+        var current = original;
+        try
+        {
+            for (var hop = 0; ; hop++)
+            {
+                if (hop >= MaxRedirects)
+                {
+                    throw new HttpRequestException(
+                        $"Too many redirects ({MaxRedirects}) for {original.RequestUri}");
+                }
+
+                OfflineMode.ThrowIfBlocked(current.RequestUri);
+
+                var response = await base.SendAsync(current, cancellationToken).ConfigureAwait(false);
+                var requestUri = current.RequestUri!;
+                var status = response.StatusCode;
+                var location = response.Headers.Location;
+
+                if (location == null || !IsRedirectStatus(status))
+                {
+                    return response;
+                }
+
+                var target = location.IsAbsoluteUri ? location : new Uri(requestUri, location);
+
+                // 307/308 promise the method and body are preserved; 301/302/303 may switch to GET.
+                var keepMethodAndBody = status == HttpStatusCode.TemporaryRedirect ||
+                                        status == HttpStatusCode.PermanentRedirect;
+                response.Dispose();
+
+                RedirectPolicy.EnsureFollowable(requestUri, target);
+                OfflineMode.ThrowIfBlocked(target);
+
+                var next = new HttpRequestMessage(
+                    keepMethodAndBody ? current.Method : current.Method == HttpMethod.Head ? HttpMethod.Head : HttpMethod.Get,
+                    target);
+                CopyRequestHeaders(current, next, target);
+
+                if (keepMethodAndBody)
+                {
+                    if (current.Content == null)
+                    {
+                        next.Content = null;
+                    }
+                    else if (await TryGetBufferedBodyAsync(current, cancellationToken).ConfigureAwait(false) is { } body)
+                    {
+                        next.Content = new ByteArrayContent(body);
+                        CopyContentHeaders(current.Content, next.Content);
+                    }
+                    else
+                    {
+                        throw new HttpRequestException(
+                            $"A {status} redirect from {requestUri} needs the request body re-sent to {target}, and it was not buffered (larger than {MaxBufferedRequestBody} bytes).");
+                    }
+                }
+
+                if (current != original)
+                {
+                    current.Dispose();
+                }
+
+                current = next;
+            }
+        }
+        catch
+        {
+            if (current != original)
+            {
+                current.Dispose();
+            }
+
+            throw;
+        }
+    }
+
+    private static bool IsRedirectStatus(HttpStatusCode status)
+    {
+        var code = (int)status;
+        return code >= 300 && code <= 399;
+    }
+
+    private static bool SameOrigin(Uri left, Uri right)
+    {
+        return left.Scheme == right.Scheme &&
+               left.Port == right.Port &&
+               string.Equals(left.Host, right.Host, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task MakeSmallBodiesReplayableAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var content = request.Content;
+        if (content == null)
+        {
+            return;
+        }
+
+        var length = content.Headers.ContentLength;
+        if (length.HasValue && length.Value > MaxBufferedRequestBody)
+        {
+            return;
+        }
+
+        // ByteArrayContent can be read as many times as a redirect chain needs; a stream content
+        // cannot, so it is read once here and replaced.
+        var body = await content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        var replacement = new ByteArrayContent(body);
+        CopyContentHeaders(content, replacement);
+        request.Content = replacement;
+    }
+
+    private static async Task<byte[]?> TryGetBufferedBodyAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (request.Content is ByteArrayContent buffered)
+        {
+            return await buffered.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return null;
+    }
+
+    private static void CopyRequestHeaders(HttpRequestMessage from, HttpRequestMessage to, Uri target)
+    {
+        foreach (var header in from.Headers)
+        {
+            if (header.Key.Equals("Host", StringComparison.OrdinalIgnoreCase) ||
+                header.Key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
+            {
+                // The new url decides the Host, and the new content its own length.
+                continue;
+            }
+
+            if (header.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase) &&
+                from.RequestUri != null && !SameOrigin(from.RequestUri, target))
+            {
+                // Credentials captured for one origin are not offered to another.
+                continue;
+            }
+
+            to.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        }
+    }
+
+    private static void CopyContentHeaders(HttpContent from, HttpContent to)
+    {
+        foreach (var header in from.Headers)
+        {
+            to.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        }
     }
 }

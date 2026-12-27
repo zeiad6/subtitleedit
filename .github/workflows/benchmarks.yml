@@ -1,0 +1,397 @@
+name: Benchmarks A/B (seconv end-to-end)
+
+# Same-runner A/B for SeConvEndToEndBenchmarks - the shipped `seconv` CLI driven as a real child
+# process. ONE ubuntu-24.04 job, three sequential BenchmarkDotNet runs over ONE input, so the only
+# thing that changes between the halves is the tree:
+#
+#     candidate (HEAD)  ->  baseline (772d63c044f57680aae3cdfb8fa336f1eeba6faf)  ->  candidate (HEAD)
+#
+# The candidate runs on BOTH sides of the baseline: that is a tree-order swap inside a single job,
+# and it is also the repeatability measurement. A row may be claimed faster or slower only when the
+# two candidate passes agree with each other, the SubRipParseControl drift control has not moved,
+# and the comparison resolves past its own confidence intervals. Everything else is reported as
+# "no statistically supported difference" (tools/benchmarks/ab_summary.py).
+#
+# The baseline predates the benchmark class, so only two harness files are copied into its worktree:
+# SeConvEndToEndBenchmarks.cs (the benchmark itself) and UiBenchmarks.csproj (the seconv
+# ProjectReference the harness needs). Their SHA-256 is recorded from both sides, `cmp` proves the
+# bytes are identical, and the baseline worktree's `git status --porcelain` must list NOTHING else -
+# that assertion is enforced, not just recorded. No baseline production file under src/ changes.
+#
+# Rules baked in (mirroring validation.yml):
+#   * Read-only by construction: the `secrets` context is never referenced, and both the workflow
+#     and the job hold `permissions: contents: read`. Nothing here releases, publishes, or writes
+#     outside CI artifacts.
+#   * One pinned SDK (actions/setup-dotnet 10.0.x) and ONE NuGet cache shared by both trees, so the
+#     two restores see the same packages - BenchmarkDotNet 0.15.8 in both, from the same cache key.
+#   * Concurrency-cancelled per ref with a job timeout, so a new push supersedes the run it replaces.
+#   * Artifacts (FullJSON, Markdown, the BenchmarkDotNet log, the run manifest and every
+#     environment/commit/input hash) are uploaded with `if: !cancelled()`; the baseline worktree and
+#     the temp folders are removed with `if: always()`. Nothing is written inside the repository:
+#     every `--artifacts` path and the input file live under /tmp/se-ab, and BenchmarkDotNet's
+#     generated project lands in the worktree's own (gitignored) bin/ folder, which is why the final
+#     `git status --porcelain` must be empty.
+#   * No model, no media, no weights: the only input is a deterministic 50,000-cue .srt generated
+#     in this job and handed to the harness through its documented SE_BENCH_SUBTITLE hook. Both
+#     trees read the same bytes; the file's SHA-256 is recorded and uploaded.
+#
+# What this workflow does NOT produce: a memory claim about seconv. [MemoryDiagnoser] measures the
+# process that spawns seconv, not seconv, so the per-run memory columns are host information only.
+
+on:
+  push:
+    branches:
+      - 'engineering/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmarks-seconv-ab-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  seconv-ab:
+    name: seconv A/B (candidate x2 vs baseline)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 120
+
+    env:
+      # Full SHA of the baseline half: fetched shallowly from the public upstream by SHA, so no
+      # full clone is needed and the baseline is pinned by content, never a moving branch name.
+      BASELINE_COMMIT: 772d63c044f57680aae3cdfb8fa336f1eeba6faf
+      # Identical BenchmarkDotNet invocation for all three runs (see the job comment above).
+      BDN_FILTER: '*SeConvEndToEndBenchmarks*'
+      # "Default" is BenchmarkDotNet's statistically useful job (>= 15 measured iterations after a
+      # heuristic warmup, 2% relative-error target). If a future profiler needs a smoke job it has
+      # to say so and may carry no significance claim.
+      BDN_JOB: Default
+      # The UI/seconv dependency graph can exceed BDN's 120 s default build limit
+      # on a hosted runner. This bounds the build, not the measured workload.
+      BDN_BUILD_TIMEOUT: '600'
+      AB_ROOT: /tmp/se-ab
+      # The repo's own gate on outbound connections; also keeps the two runs byte-identical.
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      # Documented harness hook: the single-file rows read this file instead of generating a
+      # fixture, so the 50k input has a recorded hash instead of an implicit one.
+      SE_BENCH_SUBTITLE: /tmp/se-ab/input/big.srt
+
+    steps:
+      - name: Check out candidate HEAD
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Test the A/B summarizer with synthetic BDN reports
+        run: python3 -m unittest discover -s tools/benchmarks -p 'test_*.py' -v
+
+      - name: Setup .NET (pinned, same for both trees)
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+
+      # One cache, used by BOTH restores below: the policy is shared, so the candidate and the
+      # baseline build resolve the same BenchmarkDotNet version from the same package store.
+      - name: NuGet cache (one policy for both trees)
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.nuget/packages
+          key: benchmarks-seconv-ab-nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
+          restore-keys: |
+            benchmarks-seconv-ab-nuget-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Record candidate commit and harness hashes
+        run: |
+          set -euo pipefail
+          mkdir -p "$AB_ROOT/env"
+          python3 - "$AB_ROOT/env/candidate.json" "$GITHUB_WORKSPACE" <<'PY'
+          import datetime, hashlib, json, pathlib, subprocess, sys
+
+          out, work = sys.argv[1], sys.argv[2]
+
+          def sha(path):
+              h = hashlib.sha256()
+              with open(path, "rb") as f:
+                  for chunk in iter(lambda: f.read(1 << 20), b""):
+                      h.update(chunk)
+              return h.hexdigest()
+
+          def harness():
+              base = pathlib.Path(work) / "tests" / "benchmarks"
+              return {
+                  name: sha(base / name)
+                  for name in ("SeConvEndToEndBenchmarks.cs", "UiBenchmarks.csproj")
+              }
+
+          meta = {
+              "tree": "candidate",
+              "commit": subprocess.check_output(
+                  ["git", "-C", work, "rev-parse", "HEAD"], text=True
+              ).strip(),
+              "worktree": work,
+              "harness_files": harness(),
+              "recorded_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+          }
+          pathlib.Path(out).write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(meta, indent=2))
+          PY
+
+      - name: Add the baseline as a second worktree (shallow fetch by full SHA)
+        run: |
+          set -euo pipefail
+          mkdir -p "$AB_ROOT"
+          # `origin` is this fork; the pinned A/B baseline exists in the public
+          # upstream object store and is intentionally not a fork branch tip.
+          git fetch --no-tags --depth=1 https://github.com/SubtitleEdit/subtitleedit.git "$BASELINE_COMMIT"
+          git worktree add --detach "$AB_ROOT/baseline" "$BASELINE_COMMIT"
+          git -C "$AB_ROOT/baseline" rev-parse HEAD
+          git -C "$AB_ROOT/baseline" cat-file -t "$BASELINE_COMMIT"
+
+      - name: Copy only the harness files into the baseline worktree
+        run: |
+          set -euo pipefail
+          src="$GITHUB_WORKSPACE/tests/benchmarks"
+          dst="$AB_ROOT/baseline/tests/benchmarks"
+          files=(SeConvEndToEndBenchmarks.cs UiBenchmarks.csproj)
+
+          for f in "${files[@]}"; do
+            test -f "$src/$f" || { echo "missing harness file: $src/$f" >&2; exit 1; }
+          done
+
+          # Hash on the candidate side, then copy, then prove the bytes are identical.
+          ( cd "$src" && sha256sum "${files[@]}" ) | tee "$AB_ROOT/env/harness-sha256-candidate-side.txt"
+          for f in "${files[@]}"; do
+            cp "$src/$f" "$dst/$f"
+          done
+          for f in "${files[@]}"; do
+            cmp "$src/$f" "$dst/$f"
+          done
+          ( cd "$dst" && sha256sum "${files[@]}" ) | tee "$AB_ROOT/env/harness-sha256-baseline-side.txt"
+
+          # Proof that the baseline tree differs from its own commit by exactly these two files and
+          # nothing else - in particular no file under src/ was touched.
+          git -C "$AB_ROOT/baseline" status --porcelain \
+            | tee "$AB_ROOT/env/baseline-worktree-porcelain.txt"
+          git -C "$AB_ROOT/baseline" diff --name-only \
+            | tee "$AB_ROOT/env/baseline-worktree-modified-files.txt"
+          unexpected=$(git -C "$AB_ROOT/baseline" status --porcelain \
+            | grep -Ev '^(\?\? tests/benchmarks/SeConvEndToEndBenchmarks\.cs| ?M +tests/benchmarks/UiBenchmarks\.csproj)$' || true)
+          if [ -n "$unexpected" ]; then
+            echo "The baseline worktree changed more than the two harness files:" >&2
+            echo "$unexpected" >&2
+            exit 1
+          fi
+
+      - name: Record baseline commit and harness hashes
+        run: |
+          set -euo pipefail
+          python3 - "$AB_ROOT/env/baseline.json" "$AB_ROOT/baseline" <<'PY'
+          import datetime, hashlib, json, pathlib, subprocess, sys
+
+          out, work = sys.argv[1], sys.argv[2]
+
+          def sha(path):
+              h = hashlib.sha256()
+              with open(path, "rb") as f:
+                  for chunk in iter(lambda: f.read(1 << 20), b""):
+                      h.update(chunk)
+              return h.hexdigest()
+
+          def harness():
+              base = pathlib.Path(work) / "tests" / "benchmarks"
+              return {
+                  name: sha(base / name)
+                  for name in ("SeConvEndToEndBenchmarks.cs", "UiBenchmarks.csproj")
+              }
+
+          meta = {
+              "tree": "baseline",
+              "commit": subprocess.check_output(
+                  ["git", "-C", work, "rev-parse", "HEAD"], text=True
+              ).strip(),
+              "worktree": work,
+              "harness_files": harness(),
+              "recorded_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+          }
+          pathlib.Path(out).write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(meta, indent=2))
+          PY
+
+      - name: Generate the deterministic A/B input (no downloads)
+        run: |
+          set -euo pipefail
+          mkdir -p "$AB_ROOT/input"
+          python3 - "$AB_ROOT/input/big.srt" <<'PY'
+          import sys
+
+          CUES = 50_000
+          SEED = 0x9E3779B9  # fixed: never random.Random, whose stream is not guaranteed stable
+          START_MS = 1000
+          STEP_MS = 2200
+          CUE_MS = 2000
+
+          ARABIC = [
+              "كان أفضل الأزمنة، وكان أسوأها.",
+              "هل أنت قادم معنا؟",
+              "لا أستطيع سماعك جيداً.",
+              "علينا أن نرحب الآن.",
+              "ماذا حدث هنا يا صديقي؟",
+              "الفصل العاشر: الطريق الطويل إلى البيت...",
+              "سأتصل بك لاحقاً.",
+              "أين تجد ذلك؟",
+          ]
+          ENGLISH = [
+              "It was the best of times, it was the worst of times.",
+              "<i>Are you coming with us?</i>",
+              "- No.|- Then stay here and wait.",
+              "MAN: There were 3 of them, and only 1 got away.",
+              "[DOOR CREAKING]",
+              "(SIGHS) I think I'm going to be sick.",
+              "NARRATOR: Chapter 10: the long way home...",
+              "You'll find it at 10:30, i.e. after lunch.",
+          ]
+
+          def clock(total_ms):
+              hours, rem = divmod(total_ms, 3_600_000)
+              minutes, rem = divmod(rem, 60_000)
+              seconds, millis = divmod(rem, 1000)
+              return f"{hours:02d}:{minutes:02d}:{seconds:02d},{millis:03d}"
+
+          def lcg(state):
+              while True:
+                  state = (state * 1664525 + 1013904223) & 0xFFFFFFFF
+                  yield state
+
+          stream = lcg(SEED)
+          rows = []
+          start_ms = START_MS
+          for index in range(CUES):
+              state = next(stream)
+              arabic = ((state >> 16) % 4) != 0  # 3 of 4 cues carry Arabic text
+              line_count = 1 + ((state >> 8) % 2)
+              rows.append(str(index + 1))
+              rows.append(clock(start_ms) + " --> " + clock(start_ms + CUE_MS))
+              for _ in range(line_count):
+                  state = next(stream)
+                  pool = ARABIC if arabic else ENGLISH
+                  rows.append(pool[(state >> 16) % len(pool)])
+              rows.append("")
+              start_ms += STEP_MS
+
+          with open(sys.argv[1], "w", encoding="utf-8", newline="\n") as f:
+              f.write("\n".join(rows))
+          print(f"wrote {sys.argv[1]} ({CUES} cues, UTF-8 no BOM)")
+          PY
+          wc -c "$AB_ROOT/input/big.srt"
+          sha256sum "$AB_ROOT/input/big.srt" | tee "$AB_ROOT/env/input.sha256"
+
+      - name: Build candidate benchmark host (Release)
+        run: |
+          set -euo pipefail
+          dotnet restore "$GITHUB_WORKSPACE/tests/benchmarks/UiBenchmarks.csproj"
+          dotnet build   "$GITHUB_WORKSPACE/tests/benchmarks/UiBenchmarks.csproj" -c Release --no-restore
+
+      - name: Build baseline benchmark host (Release)
+        run: |
+          set -euo pipefail
+          dotnet restore "$AB_ROOT/baseline/tests/benchmarks/UiBenchmarks.csproj"
+          dotnet build   "$AB_ROOT/baseline/tests/benchmarks/UiBenchmarks.csproj" -c Release --no-restore
+
+      # The command line is identical for all three runs. Only working-directory (the tree being
+      # measured) and --artifacts change - which is the whole point of an A/B on one runner.
+      - name: Run candidate pass 1 of 2
+        working-directory: ${{ github.workspace }}/tests/benchmarks
+        run: |
+          set -euo pipefail
+          dotnet run -c Release --no-build --no-restore --project UiBenchmarks.csproj -- \
+            --filter "$BDN_FILTER" --job "$BDN_JOB" \
+            --buildTimeout "$BDN_BUILD_TIMEOUT" \
+            --exporters FullJSON Markdown \
+            --artifacts "$AB_ROOT/results/candidate-1"
+
+      - name: Run baseline
+        working-directory: ${{ env.AB_ROOT }}/baseline/tests/benchmarks
+        run: |
+          set -euo pipefail
+          dotnet run -c Release --no-build --no-restore --project UiBenchmarks.csproj -- \
+            --filter "$BDN_FILTER" --job "$BDN_JOB" \
+            --buildTimeout "$BDN_BUILD_TIMEOUT" \
+            --exporters FullJSON Markdown \
+            --artifacts "$AB_ROOT/results/baseline"
+
+      - name: Run candidate pass 2 of 2
+        working-directory: ${{ github.workspace }}/tests/benchmarks
+        run: |
+          set -euo pipefail
+          dotnet run -c Release --no-build --no-restore --project UiBenchmarks.csproj -- \
+            --filter "$BDN_FILTER" --job "$BDN_JOB" \
+            --buildTimeout "$BDN_BUILD_TIMEOUT" \
+            --exporters FullJSON Markdown \
+            --artifacts "$AB_ROOT/results/candidate-2"
+
+      - name: Record the run manifest and artifact hashes
+        run: |
+          set -euo pipefail
+          python3 - "$AB_ROOT" <<'PY'
+          import hashlib, json, pathlib, sys
+
+          ab = pathlib.Path(sys.argv[1])
+
+          def sha(path):
+              h = hashlib.sha256()
+              with open(path, "rb") as f:
+                  for chunk in iter(lambda: f.read(1 << 20), b""):
+                      h.update(chunk)
+              return h.hexdigest()
+
+          runs = {}
+          for label in ("candidate-1", "baseline", "candidate-2"):
+              directory = ab / "results" / label
+              files = {
+                  str(p.relative_to(ab)): sha(p)
+                  for p in sorted(directory.rglob("*"))
+                  if p.is_file()
+              } if directory.exists() else {}
+              runs[label] = {"artifacts_dir": str(directory), "files": files}
+
+          (ab / "env" / "run-manifest.json").write_text(
+              json.dumps({"runs": runs}, indent=2) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(runs, indent=2))
+          PY
+
+      - name: Summarize (raw BDN JSON is authoritative)
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/tools/benchmarks/ab_summary.py" \
+            --run candidate-1="$AB_ROOT/results/candidate-1" \
+            --run baseline="$AB_ROOT/results/baseline" \
+            --run candidate-2="$AB_ROOT/results/candidate-2" \
+            --env-dir "$AB_ROOT/env" \
+            --out-json "$AB_ROOT/env/ab-summary.json" \
+            --out-markdown "$AB_ROOT/env/ab-summary.md" \
+            --step-summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload A/B results, logs and manifest
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: benchmarks-seconv-ab
+          path: |
+            ${{ env.AB_ROOT }}/results
+            ${{ env.AB_ROOT }}/env
+            ${{ env.AB_ROOT }}/input
+          if-no-files-found: warn
+
+      - name: Clean up worktree and temp (always)
+        if: ${{ always() }}
+        run: |
+          set -uo pipefail
+          git worktree remove --force "$AB_ROOT/baseline" 2>/dev/null || true
+          git worktree prune
+          git status --porcelain > "$HOME/baselineseconvab-cleanup-check.txt" || true
+          echo "candidate worktree porcelain lines: $(wc -l < "$HOME/baselineseconvab-cleanup-check.txt")"
+          cat "$HOME/baselineseconvab-cleanup-check.txt" || true
+          rm -rf "$AB_ROOT"

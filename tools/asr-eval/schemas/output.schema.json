@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://subtitleedit.example/tools/asr-eval/output.schema.json",
+  "title": "asr-eval result document",
+  "description": "What the harness produces for one input document. Every rate is null with a reason when it is undefined; no score is ever invented. Synthetic example: fixtures/example_output.json. Runtime fields (RTF, RAM, VRAM, load time, failure rate) are deliberately absent: they are measured by the benchmark runner described in BENCHMARK.md, not by this tool.",
+  "type": "object",
+  "required": ["schema_version", "tool", "input", "aggregate", "utterances"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "tool": {
+      "type": "object",
+      "required": ["name", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "version": {"type": "string"}
+      }
+    },
+    "input": {
+      "type": "object",
+      "required": ["sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "sha256": {
+          "type": ["string", "null"],
+          "description": "SHA-256 of the input file bytes, when the document was scored from a file."
+        },
+        "dataset": {"$ref": "#/$defs/dataset"},
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"type": "string"},
+              "hash": {"type": "string"},
+              "hash_source": {"type": "string"}
+            }
+          }
+        },
+        "modes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"enum": ["strict", "normalized"]}
+        }
+      }
+    },
+    "aggregate": {
+      "type": "object",
+      "description": "Corpus-level rates per normalization mode.",
+      "additionalProperties": {"$ref": "#/$defs/mode_aggregate"}
+    },
+    "utterances": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/utterance_result"}
+    }
+  },
+  "$defs": {
+    "dataset": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "language": {"type": "string"},
+        "source_revision": {"type": "string"},
+        "license": {"type": "string"},
+        "notes": {"type": "string"}
+      }
+    },
+    "mode_aggregate": {
+      "type": "object",
+      "required": ["wer", "cer"],
+      "additionalProperties": false,
+      "properties": {
+        "wer": {"$ref": "#/$defs/aggregate_rates"},
+        "cer": {"$ref": "#/$defs/aggregate_rates"}
+      }
+    },
+    "aggregate_rates": {
+      "type": "object",
+      "required": [
+        "substitutions",
+        "deletions",
+        "insertions",
+        "reference_length",
+        "distance",
+        "rate",
+        "undefined_reason",
+        "utterances_evaluated",
+        "utterances_undefined"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "substitutions": {"type": "integer"},
+        "deletions": {"type": "integer"},
+        "insertions": {"type": "integer"},
+        "reference_length": {"type": "integer"},
+        "distance": {"type": "integer"},
+        "rate": {"type": ["number", "null"]},
+        "undefined_reason": {"type": ["string", "null"]},
+        "utterances_evaluated": {"type": "integer"},
+        "utterances_undefined": {"type": "integer"}
+      }
+    },
+    "utterance_result": {
+      "type": "object",
+      "required": ["id", "text", "timestamps", "diarization"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "text": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["wer", "cer"],
+            "additionalProperties": false,
+            "properties": {
+              "wer": {"$ref": "#/$defs/error_rates"},
+              "cer": {"$ref": "#/$defs/error_rates"}
+            }
+          }
+        },
+        "timestamps": {"$ref": "#/$defs/timestamp_result"},
+        "diarization": {"$ref": "#/$defs/der_result"},
+        "audio": {"$ref": "#/$defs/audio_result"}
+      }
+    },
+    "error_rates": {
+      "type": "object",
+      "required": [
+        "substitutions",
+        "deletions",
+        "insertions",
+        "reference_length",
+        "distance",
+        "rate",
+        "undefined_reason"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "substitutions": {"type": "integer"},
+        "deletions": {"type": "integer"},
+        "insertions": {"type": "integer"},
+        "reference_length": {"type": "integer"},
+        "distance": {"type": "integer"},
+        "rate": {"type": ["number", "null"]},
+        "undefined_reason": {"type": ["string", "null"]}
+      }
+    },
+    "timestamp_result": {
+      "type": ["object", "null"],
+      "required": [
+        "usable_pairs",
+        "skipped_pairs",
+        "mae",
+        "rmse",
+        "median",
+        "p95",
+        "undefined_reason"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "usable_pairs": {"type": "integer"},
+        "skipped_pairs": {"type": "integer"},
+        "mae": {"type": ["number", "null"]},
+        "rmse": {"type": ["number", "null"]},
+        "median": {"type": ["number", "null"]},
+        "p95": {"type": ["number", "null"]},
+        "undefined_reason": {"type": ["string", "null"]}
+      }
+    },
+    "der_result": {
+      "type": ["object", "null"],
+      "required": [
+        "total_reference_speech",
+        "matched",
+        "missed",
+        "false_alarm",
+        "confusion",
+        "der",
+        "undefined_reason",
+        "speaker_mapping",
+        "speaker_mapping_mode",
+        "collar_seconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "total_reference_speech": {"type": "number"},
+        "matched": {"type": "number"},
+        "missed": {"type": "number"},
+        "false_alarm": {"type": "number"},
+        "confusion": {"type": "number"},
+        "der": {"type": ["number", "null"]},
+        "undefined_reason": {"type": ["string", "null"]},
+        "speaker_mapping": {
+          "type": "object",
+          "additionalProperties": {"type": "string"}
+        },
+        "speaker_mapping_mode": {"type": "string"},
+        "collar_seconds": {"type": "number"}
+      }
+    },
+    "audio_result": {
+      "type": ["object", "null"],
+      "required": ["duration_seconds"],
+      "additionalProperties": false,
+      "properties": {
+        "duration_seconds": {"type": "number"},
+        "path": {"type": "string"},
+        "sample_rate_hz": {"type": "integer"}
+      }
+    }
+  }
+}

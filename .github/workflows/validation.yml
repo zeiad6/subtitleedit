@@ -1,0 +1,1613 @@
+name: Validation
+
+# Cross-platform build + package + smoke validation for pushes to main/engineering/**,
+# pull requests, and manual dispatch on the exact ref a release will build. Companion
+# to tests.yml (unit tests; CodeQL / dependency review / workflow lint live in the
+# Security workflow and are owned elsewhere): this file
+# runs no unit tests, no security scans, and nothing that publishes.
+#
+# Rules baked in:
+#   * Secret-free by construction: the `secrets` context is never referenced, so a
+#     pull request from a fork or an untrusted branch has nothing to leak. Every job
+#     (and the workflow) holds `permissions: contents: read` only - no id-token, no
+#     write scope, no release step anywhere.
+#   * Immutable action references only: every `uses:` is pinned to the same commit
+#     SHA this repository already pins in its release workflows.
+#   * Every job carries timeout-minutes and the workflow is concurrency-cancelled per
+#     ref, so a new push supersedes the run it replaces.
+#   * Artifacts are prefixed `validation-` so they can never collide with release
+#     artifact names (a shared name once silently dropped SeConv assets from a
+#     release - see the comment in build-seconv.yml).
+#   * The packages produced here are validation packages, not release artifacts:
+#     release packaging stays in build-ui.yml / build-seconv.yml.
+#
+# Legs that are cross-published on a host of another architecture (windows-arm64 from
+# windows-latest, macos-x64 from macos-latest) are BUILD-ONLY: they assert the
+# produced binary's machine architecture, stage the LICENSE, package the archive and
+# upload it, but never execute it. The summary job states that split explicitly so no
+# runtime support claim can be read off a green run.
+
+on:
+  push:
+    branches:
+      - main
+      - 'engineering/**'
+  pull_request:
+    branches:
+      - main
+      - 'engineering/**'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # linux-x64: build the whole solution, publish the UI + SeConv, run both,
+  # package, upload. The UI must stay alive for a full 45 seconds under Xvfb:
+  # an early exit (including a clean exit 0) is a failure, because the smoke is
+  # about survival after window startup, not about starting.
+  # ---------------------------------------------------------------------------
+  linux-x64:
+    name: linux-x64 (build + runtime)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.nuget/packages
+          key: validation-nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
+          restore-keys: |
+            validation-nuget-${{ runner.os }}-${{ runner.arch }}-
+
+      # Same derivation as build-ui.yml / build-seconv.yml (Se.cs single source).
+      - name: Extract version from Se.cs
+        run: |
+          set -euo pipefail
+          line=$(grep -E 'public[[:space:]]+static[[:space:]]+string[[:space:]]+Version[[:space:]]*\{' src/ui/Logic/Config/Se.cs)
+          version_string=$(printf '%s' "$line" | sed -E 's/.*"v([^"]+)".*/\1/')
+          numeric_part="${version_string%%-*}"
+          suffix=""
+          case "$version_string" in
+            *-*) suffix="${version_string#*-}" ;;
+          esac
+          dot_count=$(printf '%s' "$numeric_part" | tr -cd '.' | wc -c | tr -d ' ')
+          case "$dot_count" in
+            0) numeric_part="${numeric_part}.0.0" ;;
+            1) numeric_part="${numeric_part}.0" ;;
+          esac
+          revision=$(printf '%s' "$suffix" | grep -oE '[0-9]+$' || true)
+          revision=${revision:-0}
+          app_ver_full="${numeric_part}.${revision}"
+          echo "APP_VER_DISPLAY=$version_string" >> "$GITHUB_ENV"
+          echo "APP_VER_FULL=$app_ver_full" >> "$GITHUB_ENV"
+          echo "APP_VER_DISPLAY=$version_string"
+          echo "APP_VER_FULL=$app_ver_full"
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          dotnet build --configuration Release --no-restore 2>&1 | tee build.log
+          if grep -q 'warning' build.log; then
+            warnings=$(grep -c 'warning' build.log)
+            echo "::notice title=Build warnings::$warnings line(s) mentioning warnings in build.log (diagnostic only, not a gate)"
+          fi
+
+      # Same publish flags as the release workflow (build-ui.yml linux legs).
+      - name: Publish UI (linux-x64)
+        run: |
+          set -euo pipefail
+          dotnet publish src/ui/UI.csproj -c Release -r linux-x64 --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:DebugSymbols=false \
+            -p:DebugType=none \
+            -p:Version="$APP_VER_FULL" \
+            -p:FileVersion="$APP_VER_FULL" \
+            -p:InformationalVersion="$APP_VER_DISPLAY" \
+            -o ./publish/ui-linux-x64
+          find ./publish/ui-linux-x64 -name '*.pdb' -delete
+          rm -f ./publish/ui-linux-x64/libse.xml
+          readelf -h ./publish/ui-linux-x64/SubtitleEdit | grep -q 'X86-64' \
+            || { echo "::error::unexpected ELF machine for linux-x64 UI"; readelf -h ./publish/ui-linux-x64/SubtitleEdit; exit 1; }
+
+      - name: Publish SeConv (linux-x64)
+        run: |
+          set -euo pipefail
+          dotnet publish src/seconv/SeConv.csproj -c Release -r linux-x64 --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:Version="$APP_VER_FULL" \
+            -p:FileVersion="$APP_VER_FULL" \
+            -p:InformationalVersion="$APP_VER_DISPLAY" \
+            -o ./publish/seconv-linux-x64
+          find ./publish/seconv-linux-x64 -name '*.pdb' -delete
+          rm -f ./publish/seconv-linux-x64/libse.xml
+
+      # Real CLI smoke: machine-readable help must exit 0, then a real SRT -> ASS
+      # conversion of a repository fixture must produce a parseable ASSA file.
+      - name: Smoke SeConv CLI (help + SRT->ASS roundtrip)
+        run: |
+          set -euo pipefail
+          ./publish/seconv-linux-x64/seconv help-json > cli-help.log 2>&1
+          head -c 300 cli-help.log
+          echo
+          mkdir -p cli-out
+          ./publish/seconv-linux-x64/seconv convert tests/seconv/Fixtures/test.srt \
+            --format AdvancedSubStationAlpha --output-folder cli-out > cli-convert.log 2>&1
+          if [ ! -f cli-out/test.ass ]; then
+            echo "::error::SeConv did not produce cli-out/test.ass"
+            cat cli-convert.log
+            exit 1
+          fi
+          if ! grep -q '\[Script Info\]' cli-out/test.ass; then
+            echo "::error::cli-out/test.ass has no [Script Info] header"
+            exit 1
+          fi
+          if ! grep -q '\[V4+ Styles\]' cli-out/test.ass; then
+            echo "::error::cli-out/test.ass has no [V4+ Styles] section"
+            exit 1
+          fi
+          echo "SeConv CLI smoke OK (help exit 0, SRT->ASS roundtrip verified)"
+
+      - name: Install Xvfb if missing
+        run: |
+          set -euo pipefail
+          if command -v Xvfb >/dev/null 2>&1; then
+            echo "Xvfb already present"
+            exit 0
+          fi
+          for attempt in 1 2 3; do
+            if sudo timeout 180 apt-get update \
+                -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 \
+              && sudo timeout 180 apt-get install -y xvfb \
+                -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20; then
+              exit 0
+            fi
+            echo "::warning::apt install of xvfb failed (attempt $attempt/3)"
+            sudo dpkg --configure -a || true
+            sleep 15
+          done
+          echo "::error::Could not install xvfb after 3 attempts"
+          exit 1
+
+      # Survival smoke: the process must still be alive 45 s after launch. An early
+      # exit - including a clean exit 0 - fails the step; the process (and Xvfb) are
+      # always killed afterwards, never left running.
+      - name: Smoke UI (must survive 45s under Xvfb)
+        run: |
+          set -uo pipefail
+          Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp > xvfb.log 2>&1 &
+          xvfb_pid=$!
+          export DISPLAY=:99
+          for _ in $(seq 1 20); do
+            if [ -e /tmp/.X11-unix/X99 ]; then break; fi
+            sleep 0.5
+          done
+          ./publish/ui-linux-x64/SubtitleEdit --batchconvertui > smoke-ui.log 2>&1 &
+          app_pid=$!
+          survived=0
+          for _ in $(seq 1 45); do
+            sleep 1
+            if ! kill -0 "$app_pid" 2>/dev/null || ps -p "$app_pid" -o stat= | grep -q '^Z'; then
+              survived=1
+              break
+            fi
+          done
+          if [ "$survived" -ne 0 ]; then
+            echo "::error::UI exited before the 45s survival deadline"
+            ui_exit_code=0
+            wait "$app_pid" || ui_exit_code=$?
+            echo "UI process exit code: $ui_exit_code"
+            tail -n 50 smoke-ui.log || true
+            for error_log in "$HOME/.config/Subtitle Edit/error-log.txt" "$HOME/Library/Application Support/Subtitle Edit/error-log.txt"; do
+              if [ -f "$error_log" ]; then
+                echo "--- $error_log ---"
+                tail -n 80 "$error_log"
+                cp "$error_log" error-log.txt
+              fi
+            done
+            kill "$xvfb_pid" 2>/dev/null || true
+            exit 1
+          fi
+          if grep -q 'XOpenDisplay failed' smoke-ui.log; then
+            echo "::error::Avalonia X11 backend could not open the display"
+            tail -n 50 smoke-ui.log || true
+            kill "$app_pid" 2>/dev/null || true
+            kill "$xvfb_pid" 2>/dev/null || true
+            exit 1
+          fi
+          kill "$app_pid" 2>/dev/null || true
+          for _ in $(seq 1 5); do
+            if ! kill -0 "$app_pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          kill -9 "$app_pid" 2>/dev/null || true
+          wait "$app_pid" 2>/dev/null || true
+          kill "$xvfb_pid" 2>/dev/null || true
+          echo "UI stayed alive for the full 45s and was then killed (PASS)"
+
+      - name: Cleanup stray processes
+        if: always()
+        run: |
+          pkill -x SubtitleEdit 2>/dev/null || true
+          pkill -x Xvfb 2>/dev/null || true
+
+      - name: Stage LICENSE and package archives
+        run: |
+          set -euo pipefail
+          cp ./LICENSE ./publish/ui-linux-x64/LICENSE
+          cp ./LICENSE ./publish/seconv-linux-x64/LICENSE
+          tar -czf SubtitleEdit-Linux-x64.tar.gz -C ./publish/ui-linux-x64 .
+          tar -czf SeConv-Linux-x64.tar.gz -C ./publish/seconv-linux-x64 .
+          ls -la ./*.tar.gz
+
+      - name: Collect logs
+        if: always()
+        run: |
+          set -uo pipefail
+          mkdir -p logs
+          for f in build.log smoke-ui.log cli-help.log cli-convert.log xvfb.log error-log.txt; do
+            touch "$f"
+            cp "$f" logs/
+          done
+
+      - name: Upload packages
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: validation-linux-x64-packages
+          path: |
+            SubtitleEdit-Linux-x64.tar.gz
+            SeConv-Linux-x64.tar.gz
+          if-no-files-found: error
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: validation-linux-x64-logs
+          path: logs/
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # linux-arm64: identical to linux-x64 but published and executed natively on the
+  # hosted arm64 runner (no emulation), so the arm64 ELF is the thing that runs.
+  # ---------------------------------------------------------------------------
+  linux-arm64:
+    name: linux-arm64 (build + runtime, native)
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.nuget/packages
+          key: validation-nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
+          restore-keys: |
+            validation-nuget-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Extract version from Se.cs
+        run: |
+          set -euo pipefail
+          line=$(grep -E 'public[[:space:]]+static[[:space:]]+string[[:space:]]+Version[[:space:]]*\{' src/ui/Logic/Config/Se.cs)
+          version_string=$(printf '%s' "$line" | sed -E 's/.*"v([^"]+)".*/\1/')
+          numeric_part="${version_string%%-*}"
+          suffix=""
+          case "$version_string" in
+            *-*) suffix="${version_string#*-}" ;;
+          esac
+          dot_count=$(printf '%s' "$numeric_part" | tr -cd '.' | wc -c | tr -d ' ')
+          case "$dot_count" in
+            0) numeric_part="${numeric_part}.0.0" ;;
+            1) numeric_part="${numeric_part}.0" ;;
+          esac
+          revision=$(printf '%s' "$suffix" | grep -oE '[0-9]+$' || true)
+          revision=${revision:-0}
+          app_ver_full="${numeric_part}.${revision}"
+          echo "APP_VER_DISPLAY=$version_string" >> "$GITHUB_ENV"
+          echo "APP_VER_FULL=$app_ver_full" >> "$GITHUB_ENV"
+          echo "APP_VER_DISPLAY=$version_string"
+          echo "APP_VER_FULL=$app_ver_full"
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          dotnet build --configuration Release --no-restore 2>&1 | tee build.log
+          if grep -q 'warning' build.log; then
+            warnings=$(grep -c 'warning' build.log)
+            echo "::notice title=Build warnings::$warnings line(s) mentioning warnings in build.log (diagnostic only, not a gate)"
+          fi
+
+      - name: Publish UI (linux-arm64)
+        run: |
+          set -euo pipefail
+          dotnet publish src/ui/UI.csproj -c Release -r linux-arm64 --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:DebugSymbols=false \
+            -p:DebugType=none \
+            -p:Version="$APP_VER_FULL" \
+            -p:FileVersion="$APP_VER_FULL" \
+            -p:InformationalVersion="$APP_VER_DISPLAY" \
+            -o ./publish/ui-linux-arm64
+          find ./publish/ui-linux-arm64 -name '*.pdb' -delete
+          rm -f ./publish/ui-linux-arm64/libse.xml
+          readelf -h ./publish/ui-linux-arm64/SubtitleEdit | grep -q 'AArch64' \
+            || { echo "::error::unexpected ELF machine for linux-arm64 UI"; readelf -h ./publish/ui-linux-arm64/SubtitleEdit; exit 1; }
+
+      - name: Publish SeConv (linux-arm64)
+        run: |
+          set -euo pipefail
+          dotnet publish src/seconv/SeConv.csproj -c Release -r linux-arm64 --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:Version="$APP_VER_FULL" \
+            -p:FileVersion="$APP_VER_FULL" \
+            -p:InformationalVersion="$APP_VER_DISPLAY" \
+            -o ./publish/seconv-linux-arm64
+          find ./publish/seconv-linux-arm64 -name '*.pdb' -delete
+          rm -f ./publish/seconv-linux-arm64/libse.xml
+
+      - name: Smoke SeConv CLI (help + SRT->ASS roundtrip)
+        run: |
+          set -euo pipefail
+          ./publish/seconv-linux-arm64/seconv help-json > cli-help.log 2>&1
+          head -c 300 cli-help.log
+          echo
+          mkdir -p cli-out
+          ./publish/seconv-linux-arm64/seconv convert tests/seconv/Fixtures/test.srt \
+            --format AdvancedSubStationAlpha --output-folder cli-out > cli-convert.log 2>&1
+          if [ ! -f cli-out/test.ass ]; then
+            echo "::error::SeConv did not produce cli-out/test.ass"
+            cat cli-convert.log
+            exit 1
+          fi
+          if ! grep -q '\[Script Info\]' cli-out/test.ass; then
+            echo "::error::cli-out/test.ass has no [Script Info] header"
+            exit 1
+          fi
+          if ! grep -q '\[V4+ Styles\]' cli-out/test.ass; then
+            echo "::error::cli-out/test.ass has no [V4+ Styles] section"
+            exit 1
+          fi
+          echo "SeConv CLI smoke OK (help exit 0, SRT->ASS roundtrip verified)"
+
+      - name: Install Xvfb if missing
+        run: |
+          set -euo pipefail
+          if command -v Xvfb >/dev/null 2>&1; then
+            echo "Xvfb already present"
+            exit 0
+          fi
+          for attempt in 1 2 3; do
+            if sudo timeout 180 apt-get update \
+                -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 \
+              && sudo timeout 180 apt-get install -y xvfb \
+                -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20; then
+              exit 0
+            fi
+            echo "::warning::apt install of xvfb failed (attempt $attempt/3)"
+            sudo dpkg --configure -a || true
+            sleep 15
+          done
+          echo "::error::Could not install xvfb after 3 attempts"
+          exit 1
+
+      - name: Smoke UI (must survive 45s under Xvfb)
+        run: |
+          set -uo pipefail
+          Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp > xvfb.log 2>&1 &
+          xvfb_pid=$!
+          export DISPLAY=:99
+          for _ in $(seq 1 20); do
+            if [ -e /tmp/.X11-unix/X99 ]; then break; fi
+            sleep 0.5
+          done
+          ./publish/ui-linux-arm64/SubtitleEdit --batchconvertui > smoke-ui.log 2>&1 &
+          app_pid=$!
+          survived=0
+          for _ in $(seq 1 45); do
+            sleep 1
+            if ! kill -0 "$app_pid" 2>/dev/null || ps -p "$app_pid" -o stat= | grep -q '^Z'; then
+              survived=1
+              break
+            fi
+          done
+          if [ "$survived" -ne 0 ]; then
+            echo "::error::UI exited before the 45s survival deadline"
+            ui_exit_code=0
+            wait "$app_pid" || ui_exit_code=$?
+            echo "UI process exit code: $ui_exit_code"
+            tail -n 50 smoke-ui.log || true
+            for error_log in "$HOME/.config/Subtitle Edit/error-log.txt" "$HOME/Library/Application Support/Subtitle Edit/error-log.txt"; do
+              if [ -f "$error_log" ]; then
+                echo "--- $error_log ---"
+                tail -n 80 "$error_log"
+                cp "$error_log" error-log.txt
+              fi
+            done
+            kill "$xvfb_pid" 2>/dev/null || true
+            exit 1
+          fi
+          if grep -q 'XOpenDisplay failed' smoke-ui.log; then
+            echo "::error::Avalonia X11 backend could not open the display"
+            tail -n 50 smoke-ui.log || true
+            kill "$app_pid" 2>/dev/null || true
+            kill "$xvfb_pid" 2>/dev/null || true
+            exit 1
+          fi
+          kill "$app_pid" 2>/dev/null || true
+          for _ in $(seq 1 5); do
+            if ! kill -0 "$app_pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          kill -9 "$app_pid" 2>/dev/null || true
+          wait "$app_pid" 2>/dev/null || true
+          kill "$xvfb_pid" 2>/dev/null || true
+          echo "UI stayed alive for the full 45s and was then killed (PASS)"
+
+      - name: Cleanup stray processes
+        if: always()
+        run: |
+          pkill -x SubtitleEdit 2>/dev/null || true
+          pkill -x Xvfb 2>/dev/null || true
+
+      - name: Stage LICENSE and package archives
+        run: |
+          set -euo pipefail
+          cp ./LICENSE ./publish/ui-linux-arm64/LICENSE
+          cp ./LICENSE ./publish/seconv-linux-arm64/LICENSE
+          tar -czf SubtitleEdit-Linux-ARM64.tar.gz -C ./publish/ui-linux-arm64 .
+          tar -czf SeConv-Linux-ARM64.tar.gz -C ./publish/seconv-linux-arm64 .
+          ls -la ./*.tar.gz
+
+      - name: Collect logs
+        if: always()
+        run: |
+          set -uo pipefail
+          mkdir -p logs
+          for f in build.log smoke-ui.log cli-help.log cli-convert.log xvfb.log error-log.txt; do
+            touch "$f"
+            cp "$f" logs/
+          done
+
+      - name: Upload packages
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: validation-linux-arm64-packages
+          path: |
+            SubtitleEdit-Linux-ARM64.tar.gz
+            SeConv-Linux-ARM64.tar.gz
+          if-no-files-found: error
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: validation-linux-arm64-logs
+          path: logs/
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # windows-x64: publish + run. The UI smoke requires the process to still be
+  # alive 45 s after launch; an early exit (including exit code 0) fails. The
+  # process is always killed in the finally block.
+  # ---------------------------------------------------------------------------
+  windows-x64:
+    name: windows-x64 (build + runtime)
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.nuget/packages
+          key: validation-nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
+          restore-keys: |
+            validation-nuget-${{ runner.os }}-${{ runner.arch }}-
+
+      # Same pwsh derivation as build-ui.yml / build-seconv.yml.
+      - name: Extract version from Se.cs
+        shell: pwsh
+        run: |
+          $seContent = Get-Content "src/ui/Logic/Config/Se.cs" -Raw
+          $m = [regex]::Match($seContent, 'public\s+static\s+string\s+Version\s*\{[^}]+\}\s*=\s*"v([^"]+)"')
+          if (-not $m.Success) { throw "Could not find Version in Se.cs" }
+          $versionString = $m.Groups[1].Value
+          $parts = $versionString -split '-', 2
+          $numericFields = $parts[0].Split('.')
+          $major = [int]$numericFields[0]
+          $minor = if ($numericFields.Length -gt 1) { [int]$numericFields[1] } else { 0 }
+          $build = if ($numericFields.Length -gt 2) { [int]$numericFields[2] } else { 0 }
+          $revision = 0
+          if ($parts.Length -gt 1) {
+            $rm = [regex]::Match($parts[1], '\d+$')
+            if ($rm.Success) { $revision = [int]$rm.Value }
+          }
+          $appVerFull = "$major.$minor.$build.$revision"
+          "APP_VER_DISPLAY=$versionString" >> $env:GITHUB_ENV
+          "APP_VER_FULL=$appVerFull"       >> $env:GITHUB_ENV
+          Write-Host "APP_VER_DISPLAY=$versionString"
+          Write-Host "APP_VER_FULL=$appVerFull"
+
+      - name: Restore
+        shell: pwsh
+        run: |
+          dotnet restore
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::dotnet restore exited $LASTEXITCODE"; exit $LASTEXITCODE }
+
+      - name: Build
+        shell: pwsh
+        run: |
+          dotnet build --configuration Release --no-restore 2>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::dotnet build exited $LASTEXITCODE"; exit $LASTEXITCODE }
+          $warn = (Select-String -Path build.log -Pattern 'warning' | Measure-Object).Count
+          if ($warn -gt 0) {
+            Write-Host "::notice title=Build warnings::$warn line(s) mentioning warnings in build.log (diagnostic only, not a gate)"
+          }
+
+      # Same publish flags as build-ui.yml (windows legs).
+      - name: Publish UI (windows-x64)
+        shell: pwsh
+        run: |
+          dotnet publish src/ui/UI.csproj -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:DebugSymbols=false `
+            -p:DebugType=none `
+            -p:Version=$env:APP_VER_FULL `
+            -p:FileVersion=$env:APP_VER_FULL `
+            -p:InformationalVersion=$env:APP_VER_DISPLAY `
+            -o ./publish/ui-windows-x64
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::dotnet publish UI exited $LASTEXITCODE"; exit $LASTEXITCODE }
+          Get-ChildItem -Path "./publish/ui-windows-x64" -Filter "*.pdb" -Recurse -File | Remove-Item -Force
+          Remove-Item -Path "./publish/ui-windows-x64/libse.xml" -Force -ErrorAction SilentlyContinue
+
+      - name: Assert PE machine is x64
+        shell: pwsh
+        run: |
+          function Get-PeMachine([string]$path) {
+            $bytes = [System.IO.File]::ReadAllBytes($path)
+            if ([System.Text.Encoding]::ASCII.GetString($bytes[0..1]) -ne 'MZ') { throw "$path is not a PE file" }
+            $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
+            if ([System.Text.Encoding]::ASCII.GetString($bytes[$peOffset..($peOffset + 3)]) -ne "PE`0`0") { throw "$path has no PE header" }
+            return [BitConverter]::ToUInt16($bytes, $peOffset + 4)
+          }
+          $machine = Get-PeMachine "./publish/ui-windows-x64/SubtitleEdit.exe"
+          Write-Host ("PE machine: 0x{0:X4}" -f $machine)
+          if ($machine -ne 0x8664) {
+            Write-Host ("::error::expected PE machine 0x8664 (x64), got 0x{0:X4}" -f $machine)
+            exit 1
+          }
+          Write-Host "PE machine x64 (0x8664) OK" | Tee-Object -FilePath arch-check.log
+
+      - name: Publish SeConv (windows-x64)
+        shell: pwsh
+        run: |
+          dotnet publish src/seconv/SeConv.csproj -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:Version=$env:APP_VER_FULL `
+            -p:FileVersion=$env:APP_VER_FULL `
+            -p:InformationalVersion=$env:APP_VER_DISPLAY `
+            -o ./publish/seconv-windows-x64
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::dotnet publish SeConv exited $LASTEXITCODE"; exit $LASTEXITCODE }
+          Get-ChildItem -Path "./publish/seconv-windows-x64" -Filter "*.pdb" -Recurse -File | Remove-Item -Force
+          Remove-Item -Path "./publish/seconv-windows-x64/libse.xml" -Force -ErrorAction SilentlyContinue
+
+      - name: Assert SeConv PE machine is x64
+        shell: pwsh
+        run: |
+          function Get-PeMachine([string]$path) {
+            $bytes = [System.IO.File]::ReadAllBytes($path)
+            if ([System.Text.Encoding]::ASCII.GetString($bytes[0..1]) -ne 'MZ') { throw "$path is not a PE file" }
+            $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
+            if ([System.Text.Encoding]::ASCII.GetString($bytes[$peOffset..($peOffset + 3)]) -ne "PE`0`0") { throw "$path has no PE header" }
+            return [BitConverter]::ToUInt16($bytes, $peOffset + 4)
+          }
+          $machine = Get-PeMachine "./publish/seconv-windows-x64/seconv.exe"
+          Write-Host ("PE machine: 0x{0:X4}" -f $machine)
+          if ($machine -ne 0x8664) {
+            Write-Host ("::error::expected PE machine 0x8664 (x64), got 0x{0:X4}" -f $machine)
+            exit 1
+          }
+          Write-Host "SeConv PE machine x64 (0x8664) OK" | Tee-Object -FilePath arch-check-seconv.log
+
+      - name: Smoke SeConv CLI (help + SRT->ASS roundtrip)
+        shell: pwsh
+        run: |
+          & ./publish/seconv-windows-x64/seconv.exe help-json *> cli-help.log
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::seconv help-json exited $LASTEXITCODE"
+            Get-Content cli-help.log -Tail 50
+            exit 1
+          }
+          Get-Content cli-help.log -TotalCount 3
+          New-Item -ItemType Directory -Force -Path cli-out | Out-Null
+          & ./publish/seconv-windows-x64/seconv.exe convert tests/seconv/Fixtures/test.srt --format AdvancedSubStationAlpha --output-folder cli-out *> cli-convert.log
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::seconv convert exited $LASTEXITCODE"
+            Get-Content cli-convert.log -Tail 50
+            exit 1
+          }
+          if (-not (Test-Path cli-out/test.ass)) {
+            Write-Host "::error::SeConv did not produce cli-out/test.ass"
+            exit 1
+          }
+          if (-not (Select-String -Path cli-out/test.ass -Pattern '\[Script Info\]' -Quiet)) {
+            Write-Host "::error::cli-out/test.ass has no [Script Info] header"
+            exit 1
+          }
+          if (-not (Select-String -Path cli-out/test.ass -Pattern '\[V4\+ Styles\]' -Quiet)) {
+            Write-Host "::error::cli-out/test.ass has no [V4+ Styles] section"
+            exit 1
+          }
+          Write-Host "SeConv CLI smoke OK (help exit 0, SRT->ASS roundtrip verified)"
+
+      - name: Smoke UI (must survive 45s)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "./publish/ui-windows-x64/SubtitleEdit.exe"
+          if (-not (Test-Path $exe)) { Write-Host "::error::missing $exe"; exit 1 }
+          $log = "smoke-ui.log"
+          $proc = $null
+          try {
+            $proc = Start-Process -FilePath $exe -ArgumentList "--batchconvertui" -PassThru `
+              -RedirectStandardOutput $log -RedirectStandardError smoke-ui.err
+            for ($i = 0; $i -lt 45; $i++) {
+              Start-Sleep -Seconds 1
+              if ($proc.HasExited) { break }
+            }
+            if ($proc.HasExited) {
+              Write-Host "::error::UI exited before the 45s survival deadline (exit code $($proc.ExitCode))"
+              Get-Content $log -Tail 50 -ErrorAction SilentlyContinue
+              Get-Content smoke-ui.err -Tail 50 -ErrorAction SilentlyContinue
+              exit 1
+            }
+            Write-Host "UI stayed alive for the full 45s (PASS)"
+          }
+          finally {
+            if ($null -ne $proc -and -not $proc.HasExited) {
+              Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            }
+          }
+
+      - name: Cleanup stray process
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Process -Name SubtitleEdit -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+      - name: Stage LICENSE and package archives
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Copy-Item "./LICENSE" "./publish/ui-windows-x64/LICENSE" -Force
+          Copy-Item "./LICENSE" "./publish/seconv-windows-x64/LICENSE" -Force
+          Compress-Archive -Path "./publish/ui-windows-x64/*" -DestinationPath "./SubtitleEdit-Windows-x64.zip" -Force
+          Compress-Archive -Path "./publish/seconv-windows-x64/*" -DestinationPath "./SeConv-Windows-x64.zip" -Force
+          Get-ChildItem ./*.zip | Select-Object Name, Length
+
+      - name: Collect logs
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path logs | Out-Null
+          foreach ($f in @('build.log', 'smoke-ui.log', 'smoke-ui.err', 'cli-help.log', 'cli-convert.log', 'arch-check.log', 'arch-check-seconv.log')) {
+            if (-not (Test-Path $f)) { New-Item -ItemType File -Path $f -Force | Out-Null }
+            Copy-Item $f logs/ -Force
+          }
+
+      - name: Upload packages
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: validation-windows-x64-packages
+          path: |
+            SubtitleEdit-Windows-x64.zip
+            SeConv-Windows-x64.zip
+          if-no-files-found: error
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: validation-windows-x64-logs
+          path: logs/
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # windows-arm64: BUILD-ONLY. Cross-published on the x64 windows-latest runner
+  # (there is no arm64 runner here), so the produced binaries are never executed
+  # in this workflow. The PE machine type is asserted instead.
+  # ---------------------------------------------------------------------------
+  windows-arm64:
+    name: windows-arm64 (build-only, cross-publish)
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.nuget/packages
+          key: validation-nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
+          restore-keys: |
+            validation-nuget-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Extract version from Se.cs
+        shell: pwsh
+        run: |
+          $seContent = Get-Content "src/ui/Logic/Config/Se.cs" -Raw
+          $m = [regex]::Match($seContent, 'public\s+static\s+string\s+Version\s*\{[^}]+\}\s*=\s*"v([^"]+)"')
+          if (-not $m.Success) { throw "Could not find Version in Se.cs" }
+          $versionString = $m.Groups[1].Value
+          $parts = $versionString -split '-', 2
+          $numericFields = $parts[0].Split('.')
+          $major = [int]$numericFields[0]
+          $minor = if ($numericFields.Length -gt 1) { [int]$numericFields[1] } else { 0 }
+          $build = if ($numericFields.Length -gt 2) { [int]$numericFields[2] } else { 0 }
+          $revision = 0
+          if ($parts.Length -gt 1) {
+            $rm = [regex]::Match($parts[1], '\d+$')
+            if ($rm.Success) { $revision = [int]$rm.Value }
+          }
+          $appVerFull = "$major.$minor.$build.$revision"
+          "APP_VER_DISPLAY=$versionString" >> $env:GITHUB_ENV
+          "APP_VER_FULL=$appVerFull"       >> $env:GITHUB_ENV
+          Write-Host "APP_VER_DISPLAY=$versionString"
+          Write-Host "APP_VER_FULL=$appVerFull"
+
+      - name: Restore
+        shell: pwsh
+        run: |
+          dotnet restore
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::dotnet restore exited $LASTEXITCODE"; exit $LASTEXITCODE }
+
+      - name: Build
+        shell: pwsh
+        run: |
+          dotnet build --configuration Release --no-restore 2>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::dotnet build exited $LASTEXITCODE"; exit $LASTEXITCODE }
+          $warn = (Select-String -Path build.log -Pattern 'warning' | Measure-Object).Count
+          if ($warn -gt 0) {
+            Write-Host "::notice title=Build warnings::$warn line(s) mentioning warnings in build.log (diagnostic only, not a gate)"
+          }
+
+      - name: Publish UI (win-arm64, build-only)
+        shell: pwsh
+        run: |
+          dotnet publish src/ui/UI.csproj -c Release -r win-arm64 --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:DebugSymbols=false `
+            -p:DebugType=none `
+            -p:Version=$env:APP_VER_FULL `
+            -p:FileVersion=$env:APP_VER_FULL `
+            -p:InformationalVersion=$env:APP_VER_DISPLAY `
+            -o ./publish/ui-windows-arm64
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::dotnet publish UI exited $LASTEXITCODE"; exit $LASTEXITCODE }
+          Get-ChildItem -Path "./publish/ui-windows-arm64" -Filter "*.pdb" -Recurse -File | Remove-Item -Force
+          Remove-Item -Path "./publish/ui-windows-arm64/libse.xml" -Force -ErrorAction SilentlyContinue
+
+      - name: Publish SeConv (win-arm64, build-only)
+        shell: pwsh
+        run: |
+          dotnet publish src/seconv/SeConv.csproj -c Release -r win-arm64 --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:Version=$env:APP_VER_FULL `
+            -p:FileVersion=$env:APP_VER_FULL `
+            -p:InformationalVersion=$env:APP_VER_DISPLAY `
+            -o ./publish/seconv-windows-arm64
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::dotnet publish SeConv exited $LASTEXITCODE"; exit $LASTEXITCODE }
+          Get-ChildItem -Path "./publish/seconv-windows-arm64" -Filter "*.pdb" -Recurse -File | Remove-Item -Force
+          Remove-Item -Path "./publish/seconv-windows-arm64/libse.xml" -Force -ErrorAction SilentlyContinue
+
+      # Build-only leg: no execution. The PE machine type is the proof the
+      # cross-publish produced the architecture it claims.
+      - name: Assert PE machine is ARM64 (build-only, nothing is executed)
+        shell: pwsh
+        run: |
+          function Get-PeMachine([string]$path) {
+            $bytes = [System.IO.File]::ReadAllBytes($path)
+            if ([System.Text.Encoding]::ASCII.GetString($bytes[0..1]) -ne 'MZ') { throw "$path is not a PE file" }
+            $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
+            if ([System.Text.Encoding]::ASCII.GetString($bytes[$peOffset..($peOffset + 3)]) -ne "PE`0`0") { throw "$path has no PE header" }
+            return [BitConverter]::ToUInt16($bytes, $peOffset + 4)
+          }
+          $expected = 0xAA64
+          foreach ($exe in @("./publish/ui-windows-arm64/SubtitleEdit.exe", "./publish/seconv-windows-arm64/seconv.exe")) {
+            $machine = Get-PeMachine $exe
+            Write-Host ("$exe PE machine: 0x{0:X4}" -f $machine)
+            if ($machine -ne $expected) {
+              Write-Host ("::error::$exe expected PE machine 0xAA64 (ARM64), got 0x{0:X4}" -f $machine)
+              exit 1
+            }
+          }
+          "windows-arm64 cross-publish verified: both PE binaries are machine 0xAA64 (ARM64). Build-only: not executed." | Tee-Object -FilePath arch-check.log
+
+      - name: Stage LICENSE and package archives
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Copy-Item "./LICENSE" "./publish/ui-windows-arm64/LICENSE" -Force
+          Copy-Item "./LICENSE" "./publish/seconv-windows-arm64/LICENSE" -Force
+          Compress-Archive -Path "./publish/ui-windows-arm64/*" -DestinationPath "./SubtitleEdit-Windows-ARM64.zip" -Force
+          Compress-Archive -Path "./publish/seconv-windows-arm64/*" -DestinationPath "./SeConv-Windows-ARM64.zip" -Force
+          Get-ChildItem ./*.zip | Select-Object Name, Length
+
+      - name: Collect logs
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path logs | Out-Null
+          foreach ($f in @('build.log', 'arch-check.log')) {
+            if (-not (Test-Path $f)) { New-Item -ItemType File -Path $f -Force | Out-Null }
+            Copy-Item $f logs/ -Force
+          }
+
+      - name: Upload packages
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: validation-windows-arm64-packages
+          path: |
+            SubtitleEdit-Windows-ARM64.zip
+            SeConv-Windows-ARM64.zip
+          if-no-files-found: error
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: validation-windows-arm64-logs
+          path: logs/
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # macos-arm64: native publish + run on the Apple silicon runner. The UI smoke
+  # requires 45s of survival; `lipo -archs` asserts the single-arch binary.
+  # ---------------------------------------------------------------------------
+  macos-arm64:
+    name: macos-arm64 (build + runtime)
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.nuget/packages
+          key: validation-nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
+          restore-keys: |
+            validation-nuget-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Extract version from Se.cs
+        run: |
+          set -euo pipefail
+          line=$(grep -E 'public[[:space:]]+static[[:space:]]+string[[:space:]]+Version[[:space:]]*\{' src/ui/Logic/Config/Se.cs)
+          version_string=$(printf '%s' "$line" | sed -E 's/.*"v([^"]+)".*/\1/')
+          numeric_part="${version_string%%-*}"
+          suffix=""
+          case "$version_string" in
+            *-*) suffix="${version_string#*-}" ;;
+          esac
+          dot_count=$(printf '%s' "$numeric_part" | tr -cd '.' | wc -c | tr -d ' ')
+          case "$dot_count" in
+            0) numeric_part="${numeric_part}.0.0" ;;
+            1) numeric_part="${numeric_part}.0" ;;
+          esac
+          revision=$(printf '%s' "$suffix" | grep -oE '[0-9]+$' || true)
+          revision=${revision:-0}
+          app_ver_full="${numeric_part}.${revision}"
+          echo "APP_VER_DISPLAY=$version_string" >> "$GITHUB_ENV"
+          echo "APP_VER_FULL=$app_ver_full" >> "$GITHUB_ENV"
+          echo "APP_VER_DISPLAY=$version_string"
+          echo "APP_VER_FULL=$app_ver_full"
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          dotnet build --configuration Release --no-restore 2>&1 | tee build.log
+          if grep -q 'warning' build.log; then
+            warnings=$(grep -c 'warning' build.log)
+            echo "::notice title=Build warnings::$warnings line(s) mentioning warnings in build.log (diagnostic only, not a gate)"
+          fi
+
+      - name: Publish UI (osx-arm64)
+        run: |
+          set -euo pipefail
+          dotnet publish src/ui/UI.csproj -c Release -r osx-arm64 --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:DebugSymbols=false \
+            -p:DebugType=none \
+            -p:Version="$APP_VER_FULL" \
+            -p:FileVersion="$APP_VER_FULL" \
+            -p:InformationalVersion="$APP_VER_DISPLAY" \
+            -o ./publish/ui-macos-arm64
+          find ./publish/ui-macos-arm64 -name '*.pdb' -delete
+          rm -f ./publish/ui-macos-arm64/libse.xml
+          archs=$(lipo -archs ./publish/ui-macos-arm64/SubtitleEdit)
+          if [ "$archs" != "arm64" ]; then
+            echo "::error::expected exactly 'arm64', lipo reported '$archs'"
+            exit 1
+          fi
+          echo "lipo archs: $archs" | tee arch-check.log
+
+      - name: Publish SeConv (osx-arm64)
+        run: |
+          set -euo pipefail
+          dotnet publish src/seconv/SeConv.csproj -c Release -r osx-arm64 --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:Version="$APP_VER_FULL" \
+            -p:FileVersion="$APP_VER_FULL" \
+            -p:InformationalVersion="$APP_VER_DISPLAY" \
+            -o ./publish/seconv-macos-arm64
+          find ./publish/seconv-macos-arm64 -name '*.pdb' -delete
+          rm -f ./publish/seconv-macos-arm64/libse.xml
+          archs=$(lipo -archs ./publish/seconv-macos-arm64/seconv)
+          if [ "$archs" != "arm64" ]; then
+            echo "::error::expected exactly 'arm64', lipo reported '$archs'"
+            exit 1
+          fi
+          echo "seconv lipo archs: $archs" | tee -a arch-check.log
+
+      - name: Smoke SeConv CLI (help + SRT->ASS roundtrip)
+        run: |
+          set -euo pipefail
+          ./publish/seconv-macos-arm64/seconv help-json > cli-help.log 2>&1
+          head -c 300 cli-help.log
+          echo
+          mkdir -p cli-out
+          ./publish/seconv-macos-arm64/seconv convert tests/seconv/Fixtures/test.srt \
+            --format AdvancedSubStationAlpha --output-folder cli-out > cli-convert.log 2>&1
+          if [ ! -f cli-out/test.ass ]; then
+            echo "::error::SeConv did not produce cli-out/test.ass"
+            cat cli-convert.log
+            exit 1
+          fi
+          if ! grep -q '\[Script Info\]' cli-out/test.ass; then
+            echo "::error::cli-out/test.ass has no [Script Info] header"
+            exit 1
+          fi
+          if ! grep -q '\[V4+ Styles\]' cli-out/test.ass; then
+            echo "::error::cli-out/test.ass has no [V4+ Styles] section"
+            exit 1
+          fi
+          echo "SeConv CLI smoke OK (help exit 0, SRT->ASS roundtrip verified)"
+
+      - name: Smoke UI (must survive 45s)
+        run: |
+          set -uo pipefail
+          ./publish/ui-macos-arm64/SubtitleEdit --batchconvertui > smoke-ui.log 2>&1 &
+          app_pid=$!
+          survived=0
+          for _ in $(seq 1 45); do
+            sleep 1
+            if ! kill -0 "$app_pid" 2>/dev/null || ps -p "$app_pid" -o stat= | grep -q '^Z'; then
+              survived=1
+              break
+            fi
+          done
+          if [ "$survived" -ne 0 ]; then
+            echo "::error::UI exited before the 45s survival deadline"
+            ui_exit_code=0
+            wait "$app_pid" || ui_exit_code=$?
+            echo "UI process exit code: $ui_exit_code"
+            tail -n 50 smoke-ui.log || true
+            for error_log in "$HOME/.config/Subtitle Edit/error-log.txt" "$HOME/Library/Application Support/Subtitle Edit/error-log.txt"; do
+              if [ -f "$error_log" ]; then
+                echo "--- $error_log ---"
+                tail -n 80 "$error_log"
+                cp "$error_log" error-log.txt
+              fi
+            done
+            exit 1
+          fi
+          kill "$app_pid" 2>/dev/null || true
+          for _ in $(seq 1 5); do
+            if ! kill -0 "$app_pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          kill -9 "$app_pid" 2>/dev/null || true
+          wait "$app_pid" 2>/dev/null || true
+          echo "UI stayed alive for the full 45s and was then killed (PASS)"
+
+      - name: Cleanup stray process
+        if: always()
+        run: |
+          pkill -x SubtitleEdit 2>/dev/null || true
+
+      - name: Stage LICENSE and package archives
+        run: |
+          set -euo pipefail
+          cp ./LICENSE ./publish/ui-macos-arm64/LICENSE
+          cp ./LICENSE ./publish/seconv-macos-arm64/LICENSE
+          (cd ./publish/ui-macos-arm64 && zip -qr ../../SubtitleEdit-macOS-ARM64.zip .)
+          (cd ./publish/seconv-macos-arm64 && zip -qr ../../SeConv-macOS-ARM64.zip .)
+          ls -la ./*.zip
+
+      - name: Collect logs
+        if: always()
+        run: |
+          set -uo pipefail
+          mkdir -p logs
+          for f in build.log smoke-ui.log cli-help.log cli-convert.log arch-check.log error-log.txt; do
+            touch "$f"
+            cp "$f" logs/
+          done
+
+      - name: Upload packages
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: validation-macos-arm64-packages
+          path: |
+            SubtitleEdit-macOS-ARM64.zip
+            SeConv-macOS-ARM64.zip
+          if-no-files-found: error
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: validation-macos-arm64-logs
+          path: logs/
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # macos-x64: BUILD-ONLY. Cross-published from the Apple silicon runner, exactly
+  # like the release workflow does. Nothing is executed here - in particular there
+  # is no Rosetta execution, so this leg cannot claim a runtime check.
+  # ---------------------------------------------------------------------------
+  macos-x64:
+    name: macos-x64 (build-only, cross-publish)
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.nuget/packages
+          key: validation-nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
+          restore-keys: |
+            validation-nuget-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Extract version from Se.cs
+        run: |
+          set -euo pipefail
+          line=$(grep -E 'public[[:space:]]+static[[:space:]]+string[[:space:]]+Version[[:space:]]*\{' src/ui/Logic/Config/Se.cs)
+          version_string=$(printf '%s' "$line" | sed -E 's/.*"v([^"]+)".*/\1/')
+          numeric_part="${version_string%%-*}"
+          suffix=""
+          case "$version_string" in
+            *-*) suffix="${version_string#*-}" ;;
+          esac
+          dot_count=$(printf '%s' "$numeric_part" | tr -cd '.' | wc -c | tr -d ' ')
+          case "$dot_count" in
+            0) numeric_part="${numeric_part}.0.0" ;;
+            1) numeric_part="${numeric_part}.0" ;;
+          esac
+          revision=$(printf '%s' "$suffix" | grep -oE '[0-9]+$' || true)
+          revision=${revision:-0}
+          app_ver_full="${numeric_part}.${revision}"
+          echo "APP_VER_DISPLAY=$version_string" >> "$GITHUB_ENV"
+          echo "APP_VER_FULL=$app_ver_full" >> "$GITHUB_ENV"
+          echo "APP_VER_DISPLAY=$version_string"
+          echo "APP_VER_FULL=$app_ver_full"
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          dotnet build --configuration Release --no-restore 2>&1 | tee build.log
+          if grep -q 'warning' build.log; then
+            warnings=$(grep -c 'warning' build.log)
+            echo "::notice title=Build warnings::$warnings line(s) mentioning warnings in build.log (diagnostic only, not a gate)"
+          fi
+
+      - name: Publish UI (osx-x64, build-only)
+        run: |
+          set -euo pipefail
+          dotnet publish src/ui/UI.csproj -c Release -r osx-x64 --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:DebugSymbols=false \
+            -p:DebugType=none \
+            -p:Version="$APP_VER_FULL" \
+            -p:FileVersion="$APP_VER_FULL" \
+            -p:InformationalVersion="$APP_VER_DISPLAY" \
+            -o ./publish/ui-macos-x64
+          find ./publish/ui-macos-x64 -name '*.pdb' -delete
+          rm -f ./publish/ui-macos-x64/libse.xml
+          archs=$(lipo -archs ./publish/ui-macos-x64/SubtitleEdit)
+          if [ "$archs" != "x86_64" ]; then
+            echo "::error::expected exactly 'x86_64', lipo reported '$archs'"
+            exit 1
+          fi
+          echo "lipo archs: $archs" | tee arch-check.log
+
+      - name: Publish SeConv (osx-x64, build-only)
+        run: |
+          set -euo pipefail
+          dotnet publish src/seconv/SeConv.csproj -c Release -r osx-x64 --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:Version="$APP_VER_FULL" \
+            -p:FileVersion="$APP_VER_FULL" \
+            -p:InformationalVersion="$APP_VER_DISPLAY" \
+            -o ./publish/seconv-macos-x64
+          find ./publish/seconv-macos-x64 -name '*.pdb' -delete
+          rm -f ./publish/seconv-macos-x64/libse.xml
+          archs=$(lipo -archs ./publish/seconv-macos-x64/seconv)
+          if [ "$archs" != "x86_64" ]; then
+            echo "::error::expected exactly 'x86_64', lipo reported '$archs'"
+            exit 1
+          fi
+          echo "seconv lipo archs: $archs" | tee -a arch-check.log
+
+      - name: Stage LICENSE and package archives
+        run: |
+          set -euo pipefail
+          cp ./LICENSE ./publish/ui-macos-x64/LICENSE
+          cp ./LICENSE ./publish/seconv-macos-x64/LICENSE
+          (cd ./publish/ui-macos-x64 && zip -qr ../../SubtitleEdit-macOS-x64.zip .)
+          (cd ./publish/seconv-macos-x64 && zip -qr ../../SeConv-macOS-x64.zip .)
+          ls -la ./*.zip
+
+      - name: Collect logs
+        if: always()
+        run: |
+          set -uo pipefail
+          mkdir -p logs
+          for f in build.log arch-check.log; do
+            touch "$f"
+            cp "$f" logs/
+          done
+
+      - name: Upload packages
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: validation-macos-x64-packages
+          path: |
+            SubtitleEdit-macOS-x64.zip
+            SeConv-macOS-x64.zip
+          if-no-files-found: error
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: validation-macos-x64-logs
+          path: logs/
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # screenshots: the existing opt-in Arabic headless render
+  # (tests/UI/Screenshots/ArabicScreenshots.cs, gated by SE_SCREENSHOTS=1). Real
+  # Skia pixels, real RTL layout, blank-frame assertion inside the test itself.
+  # Running the whole class by name picks up any new case added to that class
+  # (an STT case is being added there by another agent) without editing it.
+  # ---------------------------------------------------------------------------
+  screenshots:
+    name: screenshots (Arabic headless render)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.nuget/packages
+          key: validation-nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/packages.lock.json') }}
+          restore-keys: |
+            validation-nuget-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Restore
+        run: dotnet restore tests/UI/UITests.csproj
+
+      - name: Build UI tests
+        run: |
+          set -euo pipefail
+          dotnet build tests/UI/UITests.csproj -c Release --no-restore 2>&1 | tee build.log
+
+      - name: Render Arabic screenshots
+        run: |
+          set -euo pipefail
+          mkdir -p shots
+          SE_SCREENSHOTS=1 SE_SCREENSHOT_DIR="$PWD/shots" \
+            dotnet tests/UI/bin/Release/net10.0/UITests.dll -class UITests.Screenshots.ArabicScreenshots 2>&1 | tee screenshots.log
+          ls -la shots
+          if ! ls shots/*.png >/dev/null 2>&1; then
+            echo "::error::no PNG was produced by the screenshot run"
+            exit 1
+          fi
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: validation-screenshots
+          path: shots/*.png
+          if-no-files-found: error
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: validation-screenshots-logs
+          path: |
+            build.log
+            screenshots.log
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # artifact-validation: downloads the uploaded validation packages and checks the
+  # shipped bytes - archive integrity, staged LICENSE, no *.pdb / libse.xml, the
+  # single-file executable, then generates + verifies SHA256SUMS and generates an
+  # SPDX SBOM with the same pinned action the release workflow uses.
+  # ---------------------------------------------------------------------------
+  artifact-validation:
+    name: artifact validation (integrity, LICENSE, checksums, SBOM)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    needs: [linux-x64, linux-arm64, windows-x64, windows-arm64, macos-arm64, macos-x64]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Download package artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: validation-*-packages
+          path: packages
+
+      - name: Validate packages
+        id: checks
+        run: |
+          set -uo pipefail
+          report=validation-artifact-report.txt
+          : > "$report"
+          fail=0
+          note() { printf '%s\n' "$*" >> "$report"; }
+          ok() { note "PASS: $*"; }
+          bad() { note "FAIL: $*"; fail=1; }
+
+          note "# Artifact validation report"
+          note "generated: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          note "run: $GITHUB_RUN_ID  sha: $GITHUB_SHA  event: $GITHUB_EVENT_NAME"
+          note "note: architecture is asserted in the producing jobs (readelf / lipo /"
+          note "      PE machine reader); file(1) readouts below are informational only."
+          note ""
+
+          archives=(
+            packages/validation-linux-x64-packages/SubtitleEdit-Linux-x64.tar.gz
+            packages/validation-linux-x64-packages/SeConv-Linux-x64.tar.gz
+            packages/validation-linux-arm64-packages/SubtitleEdit-Linux-ARM64.tar.gz
+            packages/validation-linux-arm64-packages/SeConv-Linux-ARM64.tar.gz
+            packages/validation-windows-x64-packages/SubtitleEdit-Windows-x64.zip
+            packages/validation-windows-x64-packages/SeConv-Windows-x64.zip
+            packages/validation-windows-arm64-packages/SubtitleEdit-Windows-ARM64.zip
+            packages/validation-windows-arm64-packages/SeConv-Windows-ARM64.zip
+            packages/validation-macos-arm64-packages/SubtitleEdit-macOS-ARM64.zip
+            packages/validation-macos-arm64-packages/SeConv-macOS-ARM64.zip
+            packages/validation-macos-x64-packages/SubtitleEdit-macOS-x64.zip
+            packages/validation-macos-x64-packages/SeConv-macOS-x64.zip
+          )
+
+          for archive in "${archives[@]}"; do
+            rel="${archive#packages/}"
+            if [ ! -f "$archive" ]; then
+              bad "missing archive $rel"
+              continue
+            fi
+            size=$(stat -c%s "$archive" 2>/dev/null || echo 0)
+            if [ "$size" -lt 1000000 ]; then
+              bad "$rel is suspiciously small ($size bytes)"
+            fi
+            listing=$(mktemp)
+            case "$archive" in
+              *.tar.gz)
+                if tar -tzf "$archive" > "$listing" 2>tar-error.txt; then
+                  ok "tar integrity $rel ($size bytes)"
+                else
+                  bad "tar integrity $rel"
+                  tail -n 5 tar-error.txt >> "$report"
+                  rm -f "$listing"
+                  continue
+                fi
+                ;;
+              *.zip)
+                if unzip -t "$archive" > unzip-test.txt 2>&1; then
+                  ok "zip integrity $rel ($size bytes)"
+                else
+                  bad "zip integrity $rel"
+                  tail -n 5 unzip-test.txt >> "$report"
+                  rm -f "$listing"
+                  continue
+                fi
+                unzip -Z1 "$archive" > "$listing"
+                ;;
+              *)
+                bad "unknown archive type $rel"
+                rm -f "$listing"
+                continue
+                ;;
+            esac
+            sed -i 's#^\./##' "$listing"
+            if grep -qx 'LICENSE' "$listing"; then
+              ok "LICENSE staged in $rel"
+            else
+              bad "LICENSE missing from $rel"
+            fi
+            if grep -qi '\.pdb$' "$listing"; then
+              bad "PDB file inside $rel"
+            else
+              ok "no PDB in $rel"
+            fi
+            if grep -qi 'libse\.xml$' "$listing"; then
+              bad "libse.xml inside $rel"
+            else
+              ok "no libse.xml in $rel"
+            fi
+            exe_found=""
+            for candidate in SubtitleEdit SubtitleEdit.exe seconv seconv.exe; do
+              if grep -qx "$candidate" "$listing"; then
+                exe_found="$candidate"
+                break
+              fi
+            done
+            if [ -n "$exe_found" ]; then
+              ok "single-file executable '$exe_found' present in $rel"
+            else
+              bad "no executable found in $rel"
+            fi
+            rm -f "$listing"
+          done
+
+          # Informational file(1) readout of the UI executable from each archive.
+          work=$(mktemp -d)
+          for archive in \
+            packages/validation-linux-x64-packages/SubtitleEdit-Linux-x64.tar.gz \
+            packages/validation-linux-arm64-packages/SubtitleEdit-Linux-ARM64.tar.gz \
+            packages/validation-windows-x64-packages/SubtitleEdit-Windows-x64.zip \
+            packages/validation-windows-arm64-packages/SubtitleEdit-Windows-ARM64.zip \
+            packages/validation-macos-arm64-packages/SubtitleEdit-macOS-ARM64.zip \
+            packages/validation-macos-x64-packages/SubtitleEdit-macOS-x64.zip; do
+            if [ ! -f "$archive" ]; then continue; fi
+            rm -rf "$work"
+            mkdir -p "$work"
+            case "$archive" in
+              *.tar.gz) tar -xzf "$archive" -C "$work" ;;
+              *.zip) unzip -qq -o "$archive" -d "$work" ;;
+            esac
+            for exe in SubtitleEdit SubtitleEdit.exe; do
+              if [ -f "$work/$exe" ]; then
+                note "info: file(1) on ${archive#packages/}/$exe: $(file -b "$work/$exe")"
+              fi
+            done
+          done
+          rm -rf "$work"
+
+          found=$(find packages -type f \( -name '*.zip' -o -name '*.tar.gz' \) | wc -l)
+          note ""
+          note "archives on disk: $found (expected 12)"
+
+          if [ "$fail" -ne 0 ]; then
+            exit "$fail"
+          fi
+
+      # SBOM over the downloaded packages, same pinned action as build-ui.yml.
+      - name: Generate SBOM
+        if: always()
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          path: packages
+          format: spdx-json
+          output-file: validation-sbom.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Generate and verify SHA256SUMS
+        if: always()
+        run: |
+          set -euo pipefail
+          report=validation-artifact-report.txt
+          if [ ! -f validation-sbom.spdx.json ]; then
+            echo "FAIL: SBOM file was not produced" >> "$report"
+            exit 1
+          fi
+          if ! jq -e '.spdxVersion' validation-sbom.spdx.json > /dev/null; then
+            echo "FAIL: validation-sbom.spdx.json is not valid SPDX JSON" >> "$report"
+            exit 1
+          fi
+          echo "PASS: SBOM is valid SPDX JSON ($(jq -r '.spdxVersion' validation-sbom.spdx.json))" >> "$report"
+          # Checksums over every shipped package plus the SBOM, then verify them.
+          find packages -type f \( -name '*.zip' -o -name '*.tar.gz' \) -print0 \
+            | sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum validation-sbom.spdx.json >> SHA256SUMS
+          if sha256sum -c SHA256SUMS > checksum-verify.txt 2>&1; then
+            echo "PASS: SHA256SUMS verified ($(wc -l < SHA256SUMS) entries)" >> "$report"
+          else
+            echo "FAIL: SHA256SUMS verification failed" >> "$report"
+            tail -n 10 checksum-verify.txt >> "$report"
+            exit 1
+          fi
+
+      - name: Upload validation report
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: validation-artifact-report
+          path: validation-artifact-report.txt
+          if-no-files-found: error
+
+      - name: Upload SBOM and checksum reports
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: validation-sbom-checksums
+          path: |
+            SHA256SUMS
+            validation-sbom.spdx.json
+            checksum-verify.txt
+          if-no-files-found: warn
+
+      - name: Fail if packages were invalid
+        if: ${{ always() && steps.checks.outcome == 'failure' }}
+        run: |
+          echo "::error title=Artifact validation::the package checks failed - see the validation-artifact-reports artifact."
+          exit 1
+
+  # ---------------------------------------------------------------------------
+  # summary: always runs, states the build-only vs runtime split per leg, and
+  # fails the workflow when a required leg is not green. There is no release step
+  # here and no token: publishing stays in the release workflows.
+  # ---------------------------------------------------------------------------
+  summary:
+    name: validation summary (required)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    needs:
+      - linux-x64
+      - linux-arm64
+      - windows-x64
+      - windows-arm64
+      - macos-arm64
+      - macos-x64
+      - screenshots
+      - artifact-validation
+    if: always()
+    env:
+      R_LINUX_X64: ${{ needs.linux-x64.result }}
+      R_LINUX_ARM64: ${{ needs.linux-arm64.result }}
+      R_WINDOWS_X64: ${{ needs.windows-x64.result }}
+      R_WINDOWS_ARM64: ${{ needs.windows-arm64.result }}
+      R_MACOS_ARM64: ${{ needs.macos-arm64.result }}
+      R_MACOS_X64: ${{ needs.macos-x64.result }}
+      R_SCREENSHOTS: ${{ needs.screenshots.result }}
+      R_ARTIFACT_VALIDATION: ${{ needs.artifact-validation.result }}
+    steps:
+      - name: Build summary
+        run: |
+          set -uo pipefail
+          out=validation-summary.md
+          {
+            echo "### Validation summary"
+            echo
+            echo "Run: $GITHUB_RUN_ID · sha ${GITHUB_SHA:0:7} · event $GITHUB_EVENT_NAME · ref $GITHUB_REF"
+            echo
+            echo "Required legs:"
+          } > "$out"
+          failed=0
+          record() {
+            level="$1"
+            name="$2"
+            result="$3"
+            if [ "$result" = "success" ]; then
+              echo "- PASS ($level) — $name" >> "$out"
+            else
+              echo "- **$result ($level) — $name**" >> "$out"
+              failed=$((failed + 1))
+              echo "::error title=Required leg not green::$name ($level) result: $result"
+            fi
+          }
+          record "runtime: build + package + UI 45s survival + SeConv CLI roundtrip" "linux-x64"   "$R_LINUX_X64"
+          record "runtime, native arm64, no emulation"                                  "linux-arm64" "$R_LINUX_ARM64"
+          record "runtime: build + package + UI 45s survival + SeConv CLI roundtrip" "windows-x64"  "$R_WINDOWS_X64"
+          record "build-only: cross-publish on x64 host, PE machine 0xAA64 asserted, never executed" "windows-arm64" "$R_WINDOWS_ARM64"
+          record "runtime: build + package + UI 45s survival + SeConv CLI roundtrip" "macos-arm64"   "$R_MACOS_ARM64"
+          record "build-only: cross-publish on arm64 host, lipo x86_64 asserted, never executed (no Rosetta claim)" "macos-x64" "$R_MACOS_X64"
+          record "runtime: Arabic headless render, real PNGs asserted non-blank"    "screenshots"  "$R_SCREENSHOTS"
+          record "packages: integrity, LICENSE, no PDB/libse.xml, SHA256SUMS, SBOM"  "artifact-validation" "$R_ARTIFACT_VALIDATION"
+          {
+            echo
+            echo "A green build-only leg means the binary was compiled for the target"
+            echo "architecture and its package is intact; it was never executed, so it is"
+            echo "not a runtime verification of that platform. Runtime legs are the ones"
+            echo "whose published binary was actually started and survived the smoke window."
+          } >> "$out"
+          if [ "$failed" -gt 0 ]; then
+            echo "- **Overall: FAIL — $failed required leg(s) not green**" >> "$out"
+            cat "$out" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=Validation FAILED::$failed required leg(s) are not green."
+            exit 1
+          fi
+          echo "- **Overall: PASS — all required legs green**" >> "$out"
+          cat "$out" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload summary
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: validation-summary
+          path: validation-summary.md
+          if-no-files-found: error

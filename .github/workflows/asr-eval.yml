@@ -1,0 +1,62 @@
+name: ASR evaluation harness
+
+# Standard-library scoring tests only. This workflow never downloads datasets or
+# model weights and never claims an ASR accuracy/GPU benchmark. Real-model status
+# and the controlled comparison protocol live in tools/asr-eval/BENCHMARK.md.
+on:
+  push:
+    branches:
+      - main
+      - 'engineering/**'
+  pull_request:
+    branches:
+      - main
+      - 'engineering/**'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asr-eval-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ASR metrics, schemas and golden fixture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    defaults:
+      run:
+        working-directory: tools/asr-eval
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Run unit and golden tests (JSON report retained on failure)
+        working-directory: tools/asr-eval
+        run: python3 run_tests.py --json test-results.json
+
+      - name: Validate and reproduce the canonical example
+        working-directory: tools/asr-eval
+        run: |
+          set -euo pipefail
+          python3 -m asr_eval fixtures/example_input.json --validate-only
+          python3 -m asr_eval fixtures/example_input.json -o "$RUNNER_TEMP/example_output.json"
+          cmp fixtures/example_output.json "$RUNNER_TEMP/example_output.json"
+
+      - name: Upload machine-readable test report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: asr-eval-test-results
+          path: tools/asr-eval/test-results.json
+          if-no-files-found: error

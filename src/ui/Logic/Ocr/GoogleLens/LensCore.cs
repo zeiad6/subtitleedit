@@ -1,3 +1,4 @@
+using Nikse.SubtitleEdit.Logic.Config;
 using Nikse.SubtitleEdit.Logic.Ocr.GoogleLens.Proto;
 using Nikse.SubtitleEdit.UiLogic.Http;
 using System;
@@ -48,6 +49,7 @@ public class LensCore
             { "majorChromeVersion", majorChromeVersion },
             { "userAgent", config?.GetValueOrDefault("userAgent") as string ?? $"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{majorChromeVersion}.0.0.0 Safari/537.36" },
             { "endpoint", Constants.LENS_PROTO_ENDPOINT },
+            { "apiKey", string.Empty },
             { "viewport", config?.GetValueOrDefault("viewport") ?? new[] { 1920, 1080 } },
             { "headers", new Dictionary<string, string>() },
             { "fetchOptions", new Dictionary<string, object>() },
@@ -281,10 +283,24 @@ public class LensCore
         var targetLanguage = twoLetterLanguageCode;
         var endpoint = _config.GetValueOrDefault("endpoint") as string ?? Constants.LENS_PROTO_ENDPOINT;
 
+        // The Lens API key belongs to the user - it is deliberately not compiled into the app
+        // (an embedded key had to be revoked once). Fail closed before a single byte leaves the
+        // machine, so a missing key cannot masquerade as a server-side 403.
+        var apiKey = _config.GetValueOrDefault("apiKey") as string;
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            apiKey = Se.Settings.Ocr.GoogleLensApiKey;
+        }
+
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            throw new InvalidOperationException(Se.Language.Ocr.GoogleLensApiKeyMessage);
+        }
+
         var headers = new Dictionary<string, string>
         {
             { "Content-Type", "application/x-protobuf" },
-            { "X-Goog-Api-Key", Constants.LENS_API_KEY },
+            { "X-Goog-Api-Key", apiKey.Trim() },
             { "User-Agent", _config["userAgent"] as string ?? "" },
             { "Accept", "*/*" },
             { "Accept-Encoding", "gzip, deflate, br" },

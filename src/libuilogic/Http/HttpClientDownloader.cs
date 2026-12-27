@@ -33,22 +33,34 @@ namespace Nikse.SubtitleEdit.UiLogic.Http
         {
             try
             {
-                _httpClient.Timeout = Timeout.InfiniteTimeSpan;
-                using (var response = await _httpClient.GetAsync(requestUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
+                // The factory sets a 30-minute overall timeout for large downloads. Clearing it here
+                // removed that bound for every later request on this client, so a peer that stopped
+                // answering held the connection open instead of failing; the cancellation token is the
+                // caller's way out, and a download that finishes is not left waiting on anything.
+                _httpClient.Timeout = TimeSpan.FromMinutes(30);
+                using (var response = await _httpClient.GetAsync(requestUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
                 {
+                    // A 404 or 500 body was copied to the destination and the caller saw a success:
+                    // an HTML error page or a proxy notice is now a file the user believes is a model.
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        throw new HttpRequestException(
+                            $"Download of \"{requestUri}\" failed with HTTP {(int)response.StatusCode} {response.ReasonPhrase}.");
+                    }
+
                     var contentLength = response.Content.Headers.ContentLength;
-                    using (var downloadStream = await response.Content.ReadAsStreamAsync(cancellationToken))
+                    using (var downloadStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
                     {
                         if (progress == null || !contentLength.HasValue)
                         {
-                            await downloadStream.CopyToAsync(destination);
+                            await downloadStream.CopyToAsync(destination, 81920, cancellationToken).ConfigureAwait(false);
                             return;
                         }
 
                         // Convert absolute progress (bytes downloaded) into relative progress (0% - 100%)
                         var relativeProgress = new Progress<long>(totalBytes => progress.Report((float)totalBytes / contentLength.Value));
                         // Use extension method to report progress while downloading
-                        await CopyToAsync(downloadStream, destination, 81920, relativeProgress, cancellationToken);
+                        await CopyToAsync(downloadStream, destination, 81920, relativeProgress, cancellationToken).ConfigureAwait(false);
                         progress.Report(1);
                     }
                 }
@@ -81,6 +93,13 @@ namespace Nikse.SubtitleEdit.UiLogic.Http
             if (bufferSize < 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(bufferSize));
+            }
+
+            // A zero-sized buffer is not an error at the door, it is a loop that spins forever without
+            // reading anything; callers pass a fixed chunk size, so this only guards the public path.
+            if (bufferSize == 0)
+            {
+                bufferSize = 81920;
             }
 
             var buffer = new byte[bufferSize];

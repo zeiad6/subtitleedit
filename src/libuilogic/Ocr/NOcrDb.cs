@@ -1924,8 +1924,13 @@ public class NOcrDb
         }
 
         var bar = GetMatchSingle(next.NikseBitmap, next.Top, deepSeek, maxWrongPixels, lastDitch);
-        if (bar?.Text is not ("І" or "і" or "Ї" or "ї" or "l" or "I" or "|" or "/" or "1"))
+        if (bar?.Text is not ("І" or "і" or "Ї" or "ї" or "l" or "I" or "|" or "/" or "1") &&
+            !IsDotlessBar(next.NikseBitmap))
         {
+            // The bar is confirmed by shape here, not by the match cascade: that cascade gates on
+            // aspect and size, and the bar of "ы" is far thinner than a trained "І" in fonts that
+            // draw the letter wide (5 px against a 13 px entry in Noto Sans is 160% of aspect, so
+            // every pass rejects it before the shape is ever compared and the pair read "ь*").
             return softSign;
         }
 
@@ -1934,6 +1939,46 @@ public class NOcrDb
             Text = softSign.Text is "ь" or "ъ" ? "ы" : "Ы",
             ExpandCount = 2,
         };
+    }
+
+    /// <summary>
+    /// Whether <paramref name="bitmap"/> is a dotless bar: much taller than wide, with one solid
+    /// run of ink on every row. A parenthesis or bracket has a gap down its middle, the flag of a
+    /// "1" leaves rows with only a short run, and a dotted "і"/"Ї" has empty rows under the dot.
+    /// </summary>
+    private static bool IsDotlessBar(NikseBitmap2 bitmap)
+    {
+        var width = bitmap.Width;
+        var height = bitmap.Height;
+        if (width <= 0 || height <= 0 || width * 4 > height)
+        {
+            return false;
+        }
+
+        for (var y = 0; y < height; y++)
+        {
+            var run = 0;
+            var longest = 0;
+            for (var x = 0; x < width; x++)
+            {
+                if (bitmap.GetAlpha(x, y) > 150)
+                {
+                    run++;
+                    longest = Math.Max(longest, run);
+                }
+                else
+                {
+                    run = 0;
+                }
+            }
+
+            if (longest == 0 || longest * 5 < width * 4)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private void CacheMatch(MatchCacheKey key, MatchCacheEntry entry)

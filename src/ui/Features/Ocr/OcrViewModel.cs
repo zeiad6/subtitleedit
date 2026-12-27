@@ -172,6 +172,7 @@ public partial class OcrViewModel : ObservableObject
     [ObservableProperty] private bool _isInspectAdditionsVisible;
     [ObservableProperty] private string _googleVisionApiKey;
     [ObservableProperty] private string _mistralApiKey;
+    [ObservableProperty] private string _googleLensApiKey;
     [ObservableProperty] private ObservableCollection<OcrLanguage> _googleVisionLanguages;
     [ObservableProperty] private OcrLanguage? _selectedGoogleVisionLanguage;
     [ObservableProperty] private ObservableCollection<OcrLanguage2> _appleVisionLanguages;
@@ -310,6 +311,7 @@ public partial class OcrViewModel : ObservableObject
                                       ?? TesseractEngineModes.Last();
         GoogleVisionApiKey = string.Empty;
         MistralApiKey = string.Empty;
+        GoogleLensApiKey = string.Empty;
         GoogleVisionLanguages = new ObservableCollection<OcrLanguage>(GoogleVisionOcr.GetLanguages().OrderBy(p => p.ToString()));
         AppleVisionLanguages = new ObservableCollection<OcrLanguage2>(AppleVisionOcr.GetLanguages().OrderBy(p => p.ToString()));
         GoogleLensLanguages = new ObservableCollection<OcrLanguage2>(GoogleLensOcr.GetLanguages().OrderBy(p => p.ToString()));
@@ -369,6 +371,7 @@ public partial class OcrViewModel : ObservableObject
             SelectedCrispEmbedBackend = CrispEmbedBackends.FirstOrDefault(p => p.Name == ocr.CrispEmbedBackend) ?? CrispEmbedBackends.FirstOrDefault();
             SelectedOllamaLanguage = ocr.OllamaLanguage;
             GoogleVisionApiKey = ocr.GoogleVisionApiKey;
+            GoogleLensApiKey = ocr.GoogleLensApiKey;
             MistralApiKey = Se.Settings.Providers.MistralApiKey;
             SelectedGoogleVisionLanguage = GoogleVisionLanguages.FirstOrDefault(p => p.Code == ocr.GoogleVisionLanguage);
             SelectedAppleVisionLanguage = AppleVisionLanguages.FirstOrDefault(p => p.Code == ocr.AppleVisionLanguage);
@@ -421,6 +424,7 @@ public partial class OcrViewModel : ObservableObject
         ocr.CrispEmbedBackend = SelectedCrispEmbedBackend?.Name ?? ocr.CrispEmbedBackend;
         ocr.CrispEmbedModel = SelectedCrispEmbedModel?.Model.Name ?? ocr.CrispEmbedModel;
         ocr.GoogleVisionApiKey = GoogleVisionApiKey;
+        ocr.GoogleLensApiKey = GoogleLensApiKey;
         Se.Settings.Providers.MistralApiKey = MistralApiKey;
         ocr.GoogleVisionLanguage = SelectedGoogleVisionLanguage?.Code ?? "en";
         ocr.AppleVisionLanguage = SelectedAppleVisionLanguage?.Code ?? ocr.AppleVisionLanguage;
@@ -2997,6 +3001,18 @@ public partial class OcrViewModel : ObservableObject
         }
         else if (ocrEngine.EngineType == OcrEngineType.GoogleLensSharp)
         {
+            if (string.IsNullOrWhiteSpace(GoogleLensApiKey))
+            {
+                await MessageBox.Show(
+                    Window!,
+                    Se.Language.Ocr.GoogleLensApiKeyMissing,
+                    Se.Language.Ocr.GoogleLensApiKeyMessage,
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                IsOcrRunning = false;
+                return;
+            }
+
             RunGoogleLensOcrSharp(selectedIndices, _cancellationTokenSource.Token);
         }
     }
@@ -3237,9 +3253,10 @@ public partial class OcrViewModel : ObservableObject
             .Select((lineIndex, ordinal) => new { lineIndex, ordinal })
             .ToDictionary(p => p.lineIndex, p => p.ordinal + 1);
         var maxShownProgress = 0;
-        var ocrEngine = new GoogleLensOcrSharp(new Lens());
+        var ocrEngine = new GoogleLensOcrSharp(new Lens(new Dictionary<string, object> { { "apiKey", GoogleLensApiKey } }));
         var language = SelectedGoogleLensLanguage?.Code ?? "en";
         Se.Settings.Ocr.GoogleLensOcrLastLanguage = language;
+        Se.Settings.Ocr.GoogleLensApiKey = GoogleLensApiKey;
 
         var batchImages = new List<PaddleOcrBatchInput>(numberOfImages);
         var count = 0;

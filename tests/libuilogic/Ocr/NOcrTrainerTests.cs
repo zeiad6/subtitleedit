@@ -1,4 +1,4 @@
-using Nikse.SubtitleEdit.UiLogic.Ocr;
+﻿using Nikse.SubtitleEdit.UiLogic.Ocr;
 using SkiaSharp;
 using System.Text;
 
@@ -41,18 +41,29 @@ public class NOcrTrainerTests
         using var bmp = NOcrTrainer.RenderCharacterImage(text, TestFontName, FontSize, false, italic);
         Assert.NotNull(bmp);
         var parent = new NikseBitmap2(bmp!);
-        parent.MakeTwoColor(200);
+        parent.MakeTwoColor(OcrTwoColorThreshold.Get(parent));
         parent.CropTop(0, new SKColor(0, 0, 0, 0));
-        var letters = NikseBitmapImageSplitter2.SplitBitmapToLettersNew(parent, PixelsAreSpace, false, false, 25, false);
+        // Word spaces the way the app decides them (NOcrOcrEngine / OcrViewModel): split with
+        // every gap reported, then let NOcrSpaceDetector drop the gaps that are only between
+        // letters. A fixed "pixels are space" reads a narrow "1" against the next digit as a
+        // space ("1 23"), which the detector also cleans up inside numbers.
+        var lineHeightTracker = new OcrLineHeightTracker();
+        var letters = NikseBitmapImageSplitter2.SplitBitmapToLettersNew(
+            parent, NOcrSpaceDetector.SplitPixelsAreSpace, rightToLeft: false, topToBottom: true,
+            lineHeightTracker.GetMinLineHeight(), autoHeight: true, lineHeightTracker.GetAverageLineHeight());
+        letters = new NOcrSpaceDetector().RemoveFalseSpaces(letters, out var pixelsAreSpace);
 
-        var sb = new StringBuilder();
+        var matches = new List<NOcrChar>();
         var i = 0;
         while (i < letters.Count)
         {
             var item = letters[i];
             if (item.NikseBitmap == null)
             {
-                sb.Append(item.SpecialCharacter);
+                if (item.SpecialCharacter != null)
+                {
+                    matches.Add(new NOcrChar { Text = item.SpecialCharacter, ImageSplitterItem = item });
+                }
             }
             else
             {
@@ -62,13 +73,20 @@ public class NOcrTrainerTests
                     i += match.ExpandCount - 1;
                 }
 
-                sb.Append(match?.Text ?? "*");
+                matches.Add(new NOcrChar
+                {
+                    Text = match?.Text ?? "*",
+                    ExpandCount = match?.ExpandCount ?? 0,
+                    Italic = match?.Italic ?? false,
+                    ImageSplitterItem = item,
+                });
             }
 
             i++;
         }
 
-        return sb.ToString().Trim();
+        NOcrSpaceDetector.RemoveFalseSpacesInNumbers(matches, pixelsAreSpace);
+        return string.Concat(matches.Select(m => m.Text)).Trim();
     }
 
     [Fact]
@@ -257,7 +275,7 @@ public class NOcrTrainerTests
         using var bmp = NOcrTrainer.RenderCharacterImage(text, TestFontName, fontSize, false, false);
         Assert.NotNull(bmp);
         var parent = new NikseBitmap2(bmp!);
-        parent.MakeTwoColor(200);
+        parent.MakeTwoColor(OcrTwoColorThreshold.Get(parent));
         parent.CropTop(0, new SKColor(0, 0, 0, 0));
         var letters = NikseBitmapImageSplitter2.SplitBitmapToLettersNew(parent, PixelsAreSpace * 2, false, false, 25, false);
         var sb = new StringBuilder();

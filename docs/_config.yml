@@ -1,0 +1,16 @@
+# Site settings
+title: Subtitle Edit
+description: A free and open source subtitle editor
+lang: en
+url: https://subtitleedit.github.io
+baseurl: /subtitleedit
+
+plugins:
+  - jekyll-seo-tag
+
+# GitHub Pages defaults
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: "doc"

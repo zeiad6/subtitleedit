@@ -1,0 +1,173 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "id": "jais-asr-q4_k",
+      "displayName": "Jais-ASR Q4_K",
+      "description": "Jais-ASR (Inception/MBZUAI) via CrispASR's jais-asr backend; Arabic dialects and Modern Standard Arabic. SHA-256 and byte size taken from the Hugging Face Git LFS metadata for this file on 2026-12-10 (https://huggingface.co/api/models/cstr/jais-asr-GGUF/tree/main); the LFS oid is the file's SHA-256 per the Git LFS specification.",
+      "url": "https://huggingface.co/cstr/jais-asr-GGUF/resolve/main/jais-asr-q4_k.gguf",
+      "sha256": "dd51254b0df4afec331a11de67a96bfdb480175722c40030205e653d51882202",
+      "sizeBytes": 3235416672,
+      "license": "apache-2.0",
+      "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+      "homepage": "https://huggingface.co/cstr/jais-asr-GGUF",
+      "kind": "speechToText"
+    },
+    {
+      "id": "jais-asr-q8_0",
+      "displayName": "Jais-ASR Q8_0",
+      "description": "Jais-ASR (Inception/MBZUAI) via CrispASR's jais-asr backend; Arabic dialects and Modern Standard Arabic. SHA-256 and byte size taken from the Hugging Face Git LFS metadata for this file on 2026-12-10 (https://huggingface.co/api/models/cstr/jais-asr-GGUF/tree/main); the LFS oid is the file's SHA-256 per the Git LFS specification.",
+      "url": "https://huggingface.co/cstr/jais-asr-GGUF/resolve/main/jais-asr-q8_0.gguf",
+      "sha256": "df934cac535d4f76ae8853125533264d75de17e6a5605a179460cc8e7a721e1b",
+      "sizeBytes": 6091967072,
+      "license": "apache-2.0",
+      "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+      "homepage": "https://huggingface.co/cstr/jais-asr-GGUF",
+      "kind": "speechToText"
+    },
+    {
+      "id": "cohere-transcribe-arabic-q4_k",
+      "displayName": "Cohere Transcribe Arabic Q4_K",
+      "description": "Arabic/English specialist ASR (cstr conversion of cohere-transcribe-arabic-07-2026) via CrispASR's cohere backend; tuned for Arabic dialects and Arabic/English code switching. SHA-256 and byte size taken from the Hugging Face Git LFS metadata for this file on 2026-12-10 (https://huggingface.co/api/models/cstr/cohere-transcribe-arabic-07-2026-GGUF/tree/main); the LFS oid is the file's SHA-256 per the Git LFS specification.",
+      "url": "https://huggingface.co/cstr/cohere-transcribe-arabic-07-2026-GGUF/resolve/main/cohere-transcribe-arabic-q4_k.gguf",
+      "sha256": "909f8167ae7da0d3d0f9debbdf6b36b897965236e00abc2bdf1ebc363850330f",
+      "sizeBytes": 1510365440,
+      "license": "apache-2.0",
+      "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+      "homepage": "https://huggingface.co/cstr/cohere-transcribe-arabic-07-2026-GGUF",
+      "kind": "speechToText"
+    },
+    {
+      "id": "cohere-transcribe-arabic-q8_0",
+      "displayName": "Cohere Transcribe Arabic Q8_0",
+      "description": "Arabic/English specialist ASR (cstr conversion of cohere-transcribe-arabic-07-2026) via CrispASR's cohere backend; tuned for Arabic dialects and Arabic/English code switching. SHA-256 and byte size taken from the Hugging Face Git LFS metadata for this file on 2026-12-10 (https://huggingface.co/api/models/cstr/cohere-transcribe-arabic-07-2026-GGUF/tree/main); the LFS oid is the file's SHA-256 per the Git LFS specification.",
+      "url": "https://huggingface.co/cstr/cohere-transcribe-arabic-07-2026-GGUF/resolve/main/cohere-transcribe-arabic-q8_0.gguf",
+      "sha256": "06c8d0acc4350b325dc9677760601c7ac16281fc3c31b09960513b3bb99a2552",
+      "sizeBytes": 2423806208,
+      "license": "apache-2.0",
+      "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+      "homepage": "https://huggingface.co/cstr/cohere-transcribe-arabic-07-2026-GGUF",
+      "kind": "speechToText"
+    },
+    {
+      "id": "cohere-transcribe-arabic-f16",
+      "displayName": "Cohere Transcribe Arabic F16",
+      "description": "Arabic/English specialist ASR (cstr conversion of cohere-transcribe-arabic-07-2026) via CrispASR's cohere backend; tuned for Arabic dialects and Arabic/English code switching. SHA-256 and byte size taken from the Hugging Face Git LFS metadata for this file on 2026-12-10 (https://huggingface.co/api/models/cstr/cohere-transcribe-arabic-07-2026-GGUF/tree/main); the LFS oid is the file's SHA-256 per the Git LFS specification.",
+      "url": "https://huggingface.co/cstr/cohere-transcribe-arabic-07-2026-GGUF/resolve/main/cohere-transcribe-arabic-f16.gguf",
+      "sha256": "34cddbb4f68c87b64e2354ba5a08df1a5bf63ec18a981c15ff457ca9499a7e97",
+      "sizeBytes": 4136507584,
+      "license": "apache-2.0",
+      "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+      "homepage": "https://huggingface.co/cstr/cohere-transcribe-arabic-07-2026-GGUF",
+      "kind": "speechToText"
+    },
+    {
+      "id": "qwen3-asr-1.7b-q4_k",
+      "displayName": "Qwen3 ASR 1.7B Q4_K",
+      "description": "Qwen3-ASR 1.7B (cstr GGUF) via CrispASR's qwen3 backend. SHA-256 and byte size taken from the Hugging Face Git LFS metadata for this file on 2026-12-10 (https://huggingface.co/api/models/cstr/qwen3-asr-1.7b-GGUF/tree/main); the LFS oid is the file's SHA-256 per the Git LFS specification. Re-quantized on 2026-12-08, so an earlier download of the same file name has a different digest.",
+      "url": "https://huggingface.co/cstr/qwen3-asr-1.7b-GGUF/resolve/main/qwen3-asr-1.7b-q4_k.gguf",
+      "sha256": "c63ddb13133829495c8317f5135b2b3a81dd5e4c5f9e3691f5e18c1b87ed8626",
+      "sizeBytes": 1607208832,
+      "license": "apache-2.0",
+      "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+      "homepage": "https://huggingface.co/cstr/qwen3-asr-1.7b-GGUF",
+      "kind": "speechToText"
+    },
+    {
+      "id": "qwen3-asr-1.7b-q8_0",
+      "displayName": "Qwen3 ASR 1.7B Q8_0",
+      "description": "Qwen3-ASR 1.7B (cstr GGUF) via CrispASR's qwen3 backend. SHA-256 and byte size taken from the Hugging Face Git LFS metadata for this file on 2026-12-10 (https://huggingface.co/api/models/cstr/qwen3-asr-1.7b-GGUF/tree/main); the LFS oid is the file's SHA-256 per the Git LFS specification.",
+      "url": "https://huggingface.co/cstr/qwen3-asr-1.7b-GGUF/resolve/main/qwen3-asr-1.7b-q8_0.gguf",
+      "sha256": "9851ab996591a2d0cb0efb216002764b509c86bd40c95e613d7b65b8e69c8a6e",
+      "sizeBytes": 2506723200,
+      "license": "apache-2.0",
+      "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+      "homepage": "https://huggingface.co/cstr/qwen3-asr-1.7b-GGUF",
+      "kind": "speechToText"
+    },
+    {
+      "id": "qwen3-asr-1.7b-f16",
+      "displayName": "Qwen3 ASR 1.7B F16",
+      "description": "Qwen3-ASR 1.7B (cstr GGUF) via CrispASR's qwen3 backend. SHA-256 and byte size taken from the Hugging Face Git LFS metadata for this file on 2026-12-10 (https://huggingface.co/api/models/cstr/qwen3-asr-1.7b-GGUF/tree/main); the LFS oid is the file's SHA-256 per the Git LFS specification.",
+      "url": "https://huggingface.co/cstr/qwen3-asr-1.7b-GGUF/resolve/main/qwen3-asr-1.7b-f16.gguf",
+      "sha256": "ac6c58f9cb0f2bb22290319cde01b0e25a2c1f1ee69aa2f1a9265f29a8bfc9d7",
+      "sizeBytes": 4704800576,
+      "license": "apache-2.0",
+      "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+      "homepage": "https://huggingface.co/cstr/qwen3-asr-1.7b-GGUF",
+      "kind": "speechToText"
+    },
+    {
+      "id": "qwen3-asr-0.6b-q4_k",
+      "displayName": "Qwen3 ASR 0.6B Q4_K",
+      "description": "Qwen3-ASR 0.6B (cstr GGUF) via CrispASR's qwen3 backend. SHA-256 and byte size taken from the Hugging Face Git LFS metadata for this file on 2026-12-10 (https://huggingface.co/api/models/cstr/qwen3-asr-0.6b-GGUF/tree/main); the LFS oid is the file's SHA-256 per the Git LFS specification. Re-quantized on 2026-12-08, so an earlier download of the same file name has a different digest.",
+      "url": "https://huggingface.co/cstr/qwen3-asr-0.6b-GGUF/resolve/main/qwen3-asr-0.6b-q4_k.gguf",
+      "sha256": "968e5695eaa8a6cafa2da1e080869072fdba8f3509c4b8dc1f489d519629bc91",
+      "sizeBytes": 669367968,
+      "license": "apache-2.0",
+      "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+      "homepage": "https://huggingface.co/cstr/qwen3-asr-0.6b-GGUF",
+      "kind": "speechToText"
+    },
+    {
+      "id": "qwen3-asr-0.6b-q8_0",
+      "displayName": "Qwen3 ASR 0.6B Q8_0",
+      "description": "Qwen3-ASR 0.6B (cstr GGUF) via CrispASR's qwen3 backend. SHA-256 and byte size taken from the Hugging Face Git LFS metadata for this file on 2026-12-10 (https://huggingface.co/api/models/cstr/qwen3-asr-0.6b-GGUF/tree/main); the LFS oid is the file's SHA-256 per the Git LFS specification.",
+      "url": "https://huggingface.co/cstr/qwen3-asr-0.6b-GGUF/resolve/main/qwen3-asr-0.6b-q8_0.gguf",
+      "sha256": "f547589d5ca582e093b2d3312ad9ff13b609b43d413f972c0e92b823dde70a00",
+      "sizeBytes": 1006809760,
+      "license": "apache-2.0",
+      "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+      "homepage": "https://huggingface.co/cstr/qwen3-asr-0.6b-GGUF",
+      "kind": "speechToText"
+    },
+    {
+      "id": "qwen3-asr-0.6b-f16",
+      "displayName": "Qwen3 ASR 0.6B F16",
+      "description": "Qwen3-ASR 0.6B F16 (cstr GGUF) via CrispASR's qwen3 backend. The engine keeps the local file name qwen3-asr-0.6b-f16.gguf, but the publisher stores the file under qwen3-asr-0.6b.gguf, and that is the URL recorded here: the suffixed name answers \"404 EntryNotFound\" from this repository, while this exact filename answers 302 then 200 with Content-Length 1882037824. SHA-256 and byte size taken from the Hugging Face Git LFS metadata for this file on 2026-12-10 (https://huggingface.co/api/models/cstr/qwen3-asr-0.6b-GGUF/tree/main); the LFS oid is the file's SHA-256 per the Git LFS specification.",
+      "url": "https://huggingface.co/cstr/qwen3-asr-0.6b-GGUF/resolve/main/qwen3-asr-0.6b.gguf",
+      "sha256": "fbfe8f9cd93fd788683c793ff43c9d28847003f925f37fda8b075886f315bdab",
+      "sizeBytes": 1882037824,
+      "license": "apache-2.0",
+      "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+      "homepage": "https://huggingface.co/cstr/qwen3-asr-0.6b-GGUF",
+      "kind": "speechToText"
+    },
+    {
+      "id": "rumble-2-flash-q4_k",
+      "displayName": "Rumble-2-Flash Q4_K",
+      "description": "Rumble-2-Flash (Reson8, a Qwen3-ASR fine-tune) (cstr GGUF) via CrispASR's qwen3 backend. SHA-256 and byte size taken from the Hugging Face Git LFS metadata for this file on 2026-12-10 (https://huggingface.co/api/models/cstr/rumble-2-flash-GGUF/tree/main); the LFS oid is the file's SHA-256 per the Git LFS specification. Re-quantized on 2026-12-08, so an earlier download of the same file name has a different digest.",
+      "url": "https://huggingface.co/cstr/rumble-2-flash-GGUF/resolve/main/rumble-2-flash-q4_k.gguf",
+      "sha256": "c5cd5bc10c63ab0f8e4d6f9b8b376e18eb1112652825be295ff619d6507d8b0a",
+      "sizeBytes": 468100608,
+      "license": "apache-2.0",
+      "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+      "homepage": "https://huggingface.co/cstr/rumble-2-flash-GGUF",
+      "kind": "speechToText"
+    },
+    {
+      "id": "rumble-2-flash-q8_0",
+      "displayName": "Rumble-2-Flash Q8_0",
+      "description": "Rumble-2-Flash (Reson8, a Qwen3-ASR fine-tune) (cstr GGUF) via CrispASR's qwen3 backend. SHA-256 and byte size taken from the Hugging Face Git LFS metadata for this file on 2026-12-10 (https://huggingface.co/api/models/cstr/rumble-2-flash-GGUF/tree/main); the LFS oid is the file's SHA-256 per the Git LFS specification.",
+      "url": "https://huggingface.co/cstr/rumble-2-flash-GGUF/resolve/main/rumble-2-flash-q8_0.gguf",
+      "sha256": "a00f6ffc3b8db2ff32ae9d54b6f70bb90ba351937030f903b828543a751bf5bb",
+      "sizeBytes": 657019392,
+      "license": "apache-2.0",
+      "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+      "homepage": "https://huggingface.co/cstr/rumble-2-flash-GGUF",
+      "kind": "speechToText"
+    },
+    {
+      "id": "qwen3-forced-aligner-0.6b-q8_0",
+      "displayName": "Qwen3 forced aligner 0.6B Q8_0",
+      "description": "Word-level forced aligner for CrispASR's qwen3 backend (also offered as a standalone aligner choice). SHA-256 and byte size taken from the Hugging Face Git LFS metadata for this file on 2026-12-10 (https://huggingface.co/api/models/cstr/qwen3-forced-aligner-0.6b-GGUF/tree/main); the LFS oid is the file's SHA-256 per the Git LFS specification.",
+      "url": "https://huggingface.co/cstr/qwen3-forced-aligner-0.6b-GGUF/resolve/main/qwen3-forced-aligner-0.6b-q8_0.gguf",
+      "sha256": "539df5dd0fe1721e378ac13bfac9a26b1260dafb62d892c518c1f21244762636",
+      "sizeBytes": 985594624,
+      "license": "apache-2.0",
+      "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+      "homepage": "https://huggingface.co/cstr/qwen3-forced-aligner-0.6b-GGUF",
+      "kind": "other"
+    }
+  ]
+}

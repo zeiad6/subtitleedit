@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using Nikse.SubtitleEdit.Logic.Config;
 using Nikse.SubtitleEdit.Logic;
 using Nikse.SubtitleEdit.UiLogic.AutoTranslate;
+using Nikse.SubtitleEdit.UiLogic.Http;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -35,7 +36,13 @@ public partial class PickOllamaModelViewModel : ObservableObject
 
     public bool OkPressed { get; private set; }
 
-    private static readonly HttpClient _httpClient = new();
+    private static readonly HttpClient _httpClient = CreateHttpClient();
+
+    private static HttpClient CreateHttpClient() =>
+        // Through the guarded factory, like every other engine: the Ollama host is a user
+        // setting and may well be another machine, so this client must inherit the offline
+        // gate and the user's proxy instead of talking around them.
+        HttpClientFactoryWithProxy.CreateHttpClientWithProxy();
 
     private class OllamaModelsResponse
     {
@@ -164,7 +171,9 @@ public partial class PickOllamaModelViewModel : ObservableObject
         return request;
     }
 
-    private async Task<List<(string Name, bool IsVision)>> GetModelsWithCapabilitiesAsync(string url, string? apiKey)
+    // Internal so the offline-mode regression tests can drive the listing and await it:
+    // Initialize routes it through Task.Run plus a dispatcher post, which no test can await.
+    internal async Task<List<(string Name, bool IsVision)>> GetModelsWithCapabilitiesAsync(string url, string? apiKey)
     {
         var result = new List<(string, bool)>();
         var baseUrl = GetBaseUrl(url);

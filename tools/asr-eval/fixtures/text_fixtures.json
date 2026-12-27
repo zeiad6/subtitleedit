@@ -1,0 +1,119 @@
+{
+  "description": "Raw text fixtures for the asr-eval unit tests. Every string is hand-written (NFC may compose it) and exercises one documented normalization rule or one metric edge case. Expected values live in the test code, not here, so one change cannot silently redefine the rule.",
+  "cases": [
+    {
+      "id": "madda-decomposed",
+      "reference": "آ",
+      "hypothesis": "آ",
+      "purpose": "NFC composition: alef + maddah-above composes to precomposed alef-madda. Applies to BOTH modes, so strict must also score 0 errors."
+    },
+    {
+      "id": "diacritics",
+      "reference": "كَلَّ",
+      "hypothesis": "كل",
+      "purpose": "R2: harakat (fatha, shadda, fatha) are removed in normalized mode and preserved in strict mode."
+    },
+    {
+      "id": "tatweel",
+      "reference": "الحمــــــد",
+      "hypothesis": "الحمد",
+      "purpose": "R3: tatweel/kashida elongation is removed in normalized mode."
+    },
+    {
+      "id": "alef-hamza-above",
+      "reference": "أحمد قال مرحبا",
+      "hypothesis": "احمد قال مرحبا",
+      "purpose": "R4: alef with hamza above folds to bare alef."
+    },
+    {
+      "id": "alef-hamza-below",
+      "reference": "إلى المدرسة",
+      "hypothesis": "الى المدرسة",
+      "purpose": "R4: alef with hamza below folds to bare alef; teh marbuta is NOT folded."
+    },
+    {
+      "id": "alef-madda",
+      "reference": "آخر الأمر",
+      "hypothesis": "اخر الأمر",
+      "purpose": "R4: alef with madda above folds to bare alef."
+    },
+    {
+      "id": "alef-wasla",
+      "reference": "ٱلكتاب",
+      "hypothesis": "الكتاب",
+      "purpose": "R4: alef wasla folds to bare alef."
+    },
+    {
+      "id": "yeh-maqsura-preserved",
+      "reference": "مصطفى",
+      "hypothesis": "مصطفي",
+      "purpose": "R5: alef maksura and yeh are NOT folded to each other, in either mode; a dialect-carrying distinction stays visible."
+    },
+    {
+      "id": "teh-marbuta-preserved",
+      "reference": "المدرسة كبيرة",
+      "hypothesis": "المدرسه كبيره",
+      "purpose": "R5: teh marbuta is NOT folded to heh, in either mode."
+    },
+    {
+      "id": "ascii-case",
+      "reference": "قال hello World",
+      "hypothesis": "قال Hello world",
+      "purpose": "R6: ASCII case folding in normalized mode; case preserved in strict mode."
+    },
+    {
+      "id": "punctuation-arabic",
+      "reference": "هل تعمل، يا صديقي؟",
+      "hypothesis": "هل تعمل يا صديقي",
+      "purpose": "R7: Arabic comma and question mark are deleted in normalized mode."
+    },
+    {
+      "id": "punctuation-ascii",
+      "reference": "Device, model; v1.0!",
+      "hypothesis": "Device model v10",
+      "purpose": "R7: ASCII punctuation is deleted, not replaced by a space, so 'v1.0!' becomes 'v10' - documented consequence, applied to both sides."
+    },
+    {
+      "id": "arabic-indic-digits",
+      "reference": "عام ١٩٨٥ م",
+      "hypothesis": "عام 1985 م",
+      "purpose": "R7 keeps digits: Arabic-Indic digits are NOT folded to ASCII, so the difference survives in both modes."
+    },
+    {
+      "id": "code-switch-latin",
+      "reference": "استخدم ChatGPT اليوم",
+      "hypothesis": "استخدم chatgpt اليوم",
+      "purpose": "R6: a Latin word inside Arabic text is case-folded in normalized mode."
+    },
+    {
+      "id": "bidi-controls",
+      "reference": "كلمة‏ وأخرى‎",
+      "hypothesis": "كلمة وأخرى",
+      "purpose": "R8: LRM/RLM format characters (invisible) are removed in normalized mode. The reference string here carries them at word edges; the hypothesis does not."
+    },
+    {
+      "id": "whitespace-collapse",
+      "reference": "كلمة  أخرى",
+      "hypothesis": "كلمة أخرى",
+      "purpose": "Tokenization uses str.split(): runs of Unicode whitespace, including no-break space, collapse to one boundary in both modes. The reference carries U+00A0 no-break spaces."
+    },
+    {
+      "id": "empty-reference-nonempty-hypothesis",
+      "reference": "",
+      "hypothesis": "كلمة",
+      "purpose": "Empty-reference handling: the rate is undefined (null) and the insertion count is reported, in both modes."
+    },
+    {
+      "id": "empty-both",
+      "reference": "",
+      "hypothesis": "",
+      "purpose": "Empty reference AND empty hypothesis: the rate is a defined 0.0, not null."
+    },
+    {
+      "id": "identical",
+      "reference": "قال مرحبا",
+      "hypothesis": "قال مرحبا",
+      "purpose": "Control: zero errors in both modes."
+    }
+  ]
+}

@@ -73,6 +73,21 @@ public class OfflineModeTests : IDisposable
         Assert.True(OfflineMode.IsLoopback(new Uri("http://localhost:8080/x")));
     }
 
+    [Theory]
+    [InlineData("http://0.0.0.0:11434/api/chat")]
+    [InlineData("http://[::]:11434/api/chat")]
+    public void TheWildcardBindAddressesAreNotAnOfflineExemption(string url)
+    {
+        // 0.0.0.0 and [::] are the "listen on every interface" addresses a server is configured
+        // with, not addresses a client connects to. A socket opened to one is routed to the OS's
+        // local host, which on a machine with an external interface is that interface, so treating
+        // it as loopback would let a request leave the machine while offline mode is on.
+        Assert.False(OfflineMode.IsLoopback(new Uri(url)));
+        Configuration.Settings.General.OfflineMode = true;
+
+        Assert.Throws<OfflineModeException>(() => OfflineMode.ThrowIfBlocked(new Uri(url)));
+    }
+
     [Fact]
     public void TheDefaultSettingIsOffline()
     {

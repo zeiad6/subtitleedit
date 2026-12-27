@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Nikse.SubtitleEdit.UiLogic.Http;
 
 namespace Nikse.SubtitleEdit.UiLogic.Models;
 
@@ -40,10 +41,22 @@ public sealed class ModelStore
 
     private static readonly JsonSerializerOptions MetadataOptions = new() { WriteIndented = true };
 
+    // One install at a time per model folder. Two installers of the same model would otherwise both
+    // open download.part and interleave their bytes, and the hash check at the end would fail on a
+    // file neither of them wrote. The lock is per id, so installing different models still runs in
+    // parallel and a caller that cancels one install does not stall another.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> InstallLocks = new();
+
     private readonly HttpClient _httpClient;
     private readonly string _rootFolder;
+    private readonly IFreeSpaceProbe _freeSpaceProbe;
 
     public ModelStore(HttpClient httpClient, string rootFolder)
+        : this(httpClient, rootFolder, DownloadSpace.SystemProbe)
+    {
+    }
+
+    internal ModelStore(HttpClient httpClient, string rootFolder, IFreeSpaceProbe freeSpaceProbe)
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
         if (string.IsNullOrWhiteSpace(rootFolder))
@@ -51,6 +64,7 @@ public sealed class ModelStore
             throw new ArgumentException("A model root folder is required.", nameof(rootFolder));
         }
 
+        _freeSpaceProbe = freeSpaceProbe ?? throw new ArgumentNullException(nameof(freeSpaceProbe));
         _rootFolder = Path.GetFullPath(rootFolder);
     }
 
@@ -77,15 +91,9 @@ public sealed class ModelStore
     {
         var folder = GetModelFolder(entry);
         var filePath = GetInstalledFilePath(entry, folder);
-        if (File.Exists(filePath))
+        if (File.Exists(filePath) && IsInstalledFileIntact(entry, folder, filePath))
         {
-            var metadata = ReadMetadata(folder);
-            if (metadata != null &&
-                string.Equals(metadata.Sha256, entry.Sha256, StringComparison.OrdinalIgnoreCase) &&
-                metadata.SizeBytes == new FileInfo(filePath).Length)
-            {
-                return ModelInstallState.Installed;
-            }
+            return ModelInstallState.Installed;
         }
 
         return File.Exists(Path.Combine(folder, PartFileName))
@@ -93,13 +101,73 @@ public sealed class ModelStore
             : ModelInstallState.NotInstalled;
     }
 
+    /// <summary>
+    /// True only when the file on disk is the one the manifest published for this model.
+    /// <para>
+    /// The metadata is a cheap first gate: it is written by this store after the hash was
+    /// verified, so a mismatch means someone else touched the folder or the install never
+    /// finished. It is not enough on its own - a rewrite that keeps the byte length still matches
+    /// the recorded size, so the digest of the bytes actually on disk is the check that decides.
+    /// </para>
+    /// <para>
+    /// An unreadable file, or one whose bytes cannot be hashed, is not a verified one: it fails
+    /// closed, which sends <see cref="InstallAsync"/> to reacquire the model instead of trusting it.
+    /// </para>
+    /// </summary>
+    private static bool IsInstalledFileIntact(ModelManifestEntry entry, string folder, string filePath)
+    {
+        var metadata = ReadMetadata(folder);
+        if (metadata == null ||
+            !string.Equals(metadata.Sha256, entry.Sha256, StringComparison.OrdinalIgnoreCase) ||
+            metadata.SizeBytes != new FileInfo(filePath).Length)
+        {
+            return false;
+        }
+
+        string? actualHash;
+        try
+        {
+            actualHash = Sha256Util.ComputeSha256(filePath);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        return actualHash != null &&
+            string.Equals(actualHash, entry.Sha256, StringComparison.OrdinalIgnoreCase);
+    }
+
     public async Task<ModelInstallResult> InstallAsync(
         ModelManifestEntry entry,
         IProgress<ModelDownloadProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
+        // Same id, one install at a time - see InstallLocks. The second caller waits, then finds the
+        // model already installed and verified, and returns immediately.
+        var gate = InstallLocks.GetOrAdd(entry.Id, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await InstallVerifiedAsync(entry, progress, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<ModelInstallResult> InstallVerifiedAsync(
+        ModelManifestEntry entry,
+        IProgress<ModelDownloadProgress>? progress,
+        CancellationToken cancellationToken)
+    {
         var folder = GetModelFolder(entry);
-        Directory.CreateDirectory(folder);
+        CreateModelFolder(folder);
         var filePath = GetInstalledFilePath(entry, folder);
         var partPath = Path.Combine(folder, PartFileName);
 
@@ -131,6 +199,24 @@ public sealed class ModelStore
         var contentLength = response.Content.Headers.ContentLength;
         long? totalBytes = contentLength.HasValue ? contentLength.Value + resumeFrom : null;
 
+        // The manifest declares the size as well as the hash, so a declared size bounds the
+        // download even when the server will not state a length; whichever bound is larger is
+        // what the volume must hold, minus whatever the resume has already fetched. A server that
+        // ignored the range has already reset resumeFrom, so a restart is charged for the whole
+        // file - the bytes FileMode.Create discards are not rewound before that open.
+        long? declaredTotal = totalBytes;
+        if (entry.SizeBytes > 0)
+        {
+            declaredTotal = totalBytes.HasValue ? Math.Max(totalBytes.Value, entry.SizeBytes) : entry.SizeBytes;
+        }
+
+        // Bounded precheck against the volume holding download.part, made from these response
+        // headers and before the part stream is opened: a model that cannot fit must fail before
+        // bytes move, not at the end of a multi-gigabyte transfer. An unknown length and no
+        // declared size make no demand, and a part file that already holds the whole file asks
+        // for nothing - both keep the old behaviour instead of guessing.
+        DownloadSpace.EnsureSufficientSpace(partPath, declaredTotal, resumeFrom, _freeSpaceProbe);
+
         long received = resumeFrom;
         progress?.Report(new ModelDownloadProgress(received, totalBytes));
         await using (var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
@@ -160,6 +246,18 @@ public sealed class ModelStore
             File.Delete(partPath);
             throw new ModelIntegrityException(
                 $"Model '{entry.Id}' failed verification: expected {entry.Sha256.ToLowerInvariant()}, got {actualHash}.");
+        }
+
+        // The manifest states the size as well as the hash. The hash covers what was downloaded, so
+        // a mismatch here is a manifest that describes a different file - which is the one case the
+        // hash alone cannot see, because a correct hash of the wrong content still matches. 0 means
+        // the publisher did not state a size and there is nothing to compare against.
+        var downloadedLength = new FileInfo(partPath).Length;
+        if (entry.SizeBytes > 0 && downloadedLength != entry.SizeBytes)
+        {
+            File.Delete(partPath);
+            throw new ModelIntegrityException(
+                $"Model '{entry.Id}' failed verification: the manifest states {entry.SizeBytes} bytes but {downloadedLength} were downloaded.");
         }
 
         File.Move(partPath, filePath, overwrite: true);
@@ -238,6 +336,29 @@ public sealed class ModelStore
         }
 
         return name;
+    }
+
+    /// <summary>
+    /// Creates the model folder, refusing to follow a symbolic link planted there. A link in the
+    /// model root would let the download write (and the install overwrite) wherever it points,
+    /// outside the root the user chose - so the folder is recreated as a real directory when a link
+    /// is what is found.
+    /// </summary>
+    private static void CreateModelFolder(string folder)
+    {
+        var directory = new DirectoryInfo(folder);
+        while (directory != null && !directory.Exists)
+        {
+            directory = directory.Parent;
+        }
+
+        if (directory != null && (directory.Attributes & FileAttributes.ReparsePoint) != 0)
+        {
+            throw new IOException(
+                $"The model folder '{folder}' is behind a symbolic link. Remove the link and let the application create a real folder.");
+        }
+
+        Directory.CreateDirectory(folder);
     }
 
     private static ModelInstallMetadata? ReadMetadata(string folder)

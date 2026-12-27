@@ -2535,7 +2535,12 @@ public static partial class InitListViewAndEditBox
                 continue;
             }
 
-            column.CellTheme = new ControlTheme(cellTheme.TargetType)
+            if (cellTheme.TargetType is not { } targetType)
+            {
+                continue;
+            }
+
+            column.CellTheme = new ControlTheme(targetType)
             {
                 BasedOn = cellTheme,
                 Setters =

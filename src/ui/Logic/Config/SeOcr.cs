@@ -41,6 +41,14 @@ public class SeOcr
     public string CrispEmbedModel { get; set; }
     public int CrispEmbedOcrTimeoutMinutes { get; set; }
     public string GoogleVisionApiKey { get; set; }
+
+    /// <summary>
+    /// The user's own Google Lens API key. Never embedded in the app: a Lens API key was shipped
+    /// as a constant once and had to be revoked. Empty by default, and the Lens engine refuses to
+    /// send anything until the user has entered one.
+    /// </summary>
+    public string GoogleLensApiKey { get; set; }
+
     public string GoogleVisionLanguage { get; set; }
 
     /// <summary>
@@ -153,6 +161,7 @@ public class SeOcr
         CrispEmbedOcrTimeoutMinutes = 5;
 
         GoogleVisionApiKey = string.Empty;
+        GoogleLensApiKey = string.Empty;
         GoogleVisionLanguage = "en";
         AppleVisionLanguage = "en-US";
 

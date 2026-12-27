@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\libse\LibSE.csproj" />
     <EmbeddedResource Include="../../tools/translation-postprocess/dictionaries/*.json" LogicalName="TranslationPostProcess/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Models/ArabicSpeechModels.json" LogicalName="Models/ArabicSpeechModels.json" />
   </ItemGroup>
 
 </Project>

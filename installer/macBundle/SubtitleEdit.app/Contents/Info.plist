@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleExecutable</key>
+    <string>SubtitleEdit</string>
+    <key>CFBundleIdentifier</key>
+    <string>dk.nikse.subtitleedit</string>
+    <key>CFBundleName</key>
+    <string>Subtitle Edit</string>
+    <key>CFBundleDisplayName</key>
+    <string>Subtitle Edit</string>
+    <key>CFBundleVersion</key>
+    <string>1.0</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleSignature</key>
+    <string>SBED</string>
+    <key>CFBundleIconFile</key>
+    <string>SE.icns</string>
+    <!-- The UI translations in src/ui/Assets/Languages (keep in step with
+         SystemUiLanguage.AppleCodeByTranslation). Without this list macOS treats the app as
+         English-only and draws its own UI - Open/Save panels, Services, Dictation - in English,
+         and the app is missing from System Settings > Language & Region > Applications. -->
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>ar</string>
+        <string>az</string>
+        <string>bg</string>
+        <string>ca</string>
+        <string>ckb</string>
+        <string>zh-Hans</string>
+        <string>zh-Hant</string>
+        <string>hr</string>
+        <string>cs</string>
+        <string>da</string>
+        <string>nl</string>
+        <string>en</string>
+        <string>fi</string>
+        <string>fr</string>
+        <string>de</string>
+        <string>el</string>
+        <string>he</string>
+        <string>hu</string>
+        <string>id</string>
+        <string>it</string>
+        <string>ja</string>
+        <string>ko</string>
+        <string>mk</string>
+        <string>nb</string>
+        <string>fa</string>
+        <string>pl</string>
+        <string>pt-BR</string>
+        <string>pt-PT</string>
+        <string>ro</string>
+        <string>ru</string>
+        <string>es</string>
+        <string>sv</string>
+        <string>th</string>
+        <string>tr</string>
+        <string>uk</string>
+        <string>vi</string>
+    </array>
+    <!-- The technical floor, not the supported one, and deliberately so.
+         .NET 10 is supported on macOS 14, 15 and 26 (Microsoft tracks Apple's own
+         three-release window), and the docs recommend 14 for that reason. But the
+         runtime we ship is built against macOS 12 - LC_BUILD_VERSION minos 12.0 in
+         libcoreclr.dylib - so it does load on 12 and 13, and this key is what decides
+         whether LaunchServices lets it try. Declaring 14 here would refuse to start on
+         machines where SE runs fine today, so it stays at the floor: 12 and 13 users
+         keep a working app on an untested runtime configuration, rather than no app.
+         Re-derive after a TFM bump with:
+           otool -l .../shared/Microsoft.NETCore.App/<ver>/libcoreclr.dylib | grep -A3 LC_BUILD_VERSION
+         and keep it in step with README.md, docs/overview.md and docs/faq.md.
+         This plist is shared by both arches. The bundled arm64 ffmpeg (osxexperts
+         ffmpeg91arm.zip) is minos 13.0, so the docs say 13 for Apple Silicon; 12
+         stays here because the Intel build (ffmpeg80intel.zip) still runs on 12. -->
+    <key>LSMinimumSystemVersion</key>
+    <string>12.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSSupportsAutomaticGraphicsSwitching</key>
+    <true/>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.video</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>srt</string>
+                <string>ass</string>
+                <string>ssa</string>
+                <string>sub</string>
+                <string>sup</string>
+                <string>vtt</string>
+                <string>sbv</string>
+                <string>stl</string>
+                <string>ttml</string>
+                <string>dfxp</string>
+                <string>itt</string>
+                <string>smi</string>
+                <string>scc</string>
+                <string>mcc</string>
+                <string>cap</string>
+                <string>pac</string>
+                <string>lrc</string>
+                <string>idx</string>
+            </array>
+            <key>CFBundleTypeName</key>
+            <string>Subtitle Files</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Owner</string>
+        </dict>
+        <!-- .xml is its own entry, at Alternate rank: SE reads several XML subtitle
+             formats, but claiming Owner made it fight every other app on the machine
+             for every XML file. Alternate keeps SE in "Open With" without taking the
+             default away from whatever owns the file type. -->
+        <dict>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>xml</string>
+            </array>
+            <key>CFBundleTypeName</key>
+            <string>XML Subtitle Files</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+        </dict>
+        <dict>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>mp4</string>
+                <string>mkv</string>
+                <string>avi</string>
+                <string>mov</string>
+                <string>wmv</string>
+                <string>flv</string>
+                <string>webm</string>
+                <string>m4v</string>
+            </array>
+            <key>CFBundleTypeName</key>
+            <string>Video Files</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+        </dict>
+    </array>
+    <!-- The "record speech to text box" button captures the microphone through ffmpeg; a
+         child process inherits the bundle's privacy attribution, and without this key macOS
+         kills it the moment it opens the microphone. -->
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Subtitle Edit records your voice when you press the microphone button, to turn speech into subtitle text.</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsArbitraryLoads</key>
+        <true/>
+    </dict>
+</dict>
+</plist>

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using Nikse.SubtitleEdit.Core.Common;
 using Nikse.SubtitleEdit.UiLogic.Common;
+using Nikse.SubtitleEdit.UiLogic.Http;
 using Nikse.SubtitleEdit.UiLogic.Ocr;
 
 namespace Nikse.SubtitleEdit.UiLogic.LlamaCpp;
@@ -578,7 +579,13 @@ public static class LlamaCppServerManager
     /// </summary>
     public static string? ExecutableOverride { get; set; }
 
-    private static readonly HttpClient HttpClient = new() { Timeout = TimeSpan.FromMinutes(5) };
+    // Loopback-only by construction - the health probe and the engines talk to the llama-server this
+    // class spawns on 127.0.0.1 - but still built through the guarded handler so a future host
+    // setting cannot quietly reopen the offline gate, the same reasoning as CrispEmbedOcr.
+    private static readonly HttpClient HttpClient = new(HttpClientFactoryWithProxy.CreateHandler())
+    {
+        Timeout = TimeSpan.FromMinutes(5),
+    };
     private static readonly SemaphoreSlim ServerLock = new(1, 1);
     private static Process? _serverProcess;
     private static int _serverPort;

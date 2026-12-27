@@ -1,4 +1,4 @@
-using Nikse.SubtitleEdit.UiLogic.AutoTranslate;
+﻿using Nikse.SubtitleEdit.UiLogic.AutoTranslate;
 
 namespace LibUiLogicTests.AutoTranslate;
 
@@ -143,5 +143,36 @@ public class TranslationEchoGuardTests
     {
         Assert.True(TranslationEchoGuard.IsUntranslatedEcho("昨夜はどこにいたの？", "昨夜はどこにいたの？", "Japanese", "English"));
         Assert.False(TranslationEchoGuard.IsUntranslatedEcho("東京", "東京", "Japanese", "English"));
+    }
+
+    [Fact]
+    public void ArabicSourceReturnedAsIs_IsEcho()
+    {
+        // Arabic writes with spaces and has no letter case, so it is judged on words and letters
+        // like English. A reply that hands the Arabic back unchanged between Arabic and English is
+        // the same defect as an English reply echoed into Japanese.
+        var arabic = "لقد كنت في المكتب حتى وقت متأخر من الليل";
+
+        Assert.True(TranslationEchoGuard.IsUntranslatedEcho(arabic, arabic, "Arabic", "English"));
+        Assert.True(TranslationEchoGuard.IsUntranslatedEcho(arabic, arabic, "English", "Arabic"));
+    }
+
+    [Fact]
+    public void ArabicSourceTranslated_IsNotEcho()
+    {
+        Assert.False(TranslationEchoGuard.IsUntranslatedEcho(
+            "لقد كنت في المكتب حتى وقت متأخر من الليل",
+            "I was at the office until late in the evening",
+            "Arabic", "English"));
+    }
+
+    [Fact]
+    public void ArabicBlockMostlyEchoed_IsEcho()
+    {
+        // One line translated must not let the echoed Arabic rest through.
+        Assert.True(TranslationEchoGuard.IsUntranslatedEcho(
+            "أين كنت الليلة الماضية؟\nلقد كنت في المكتب حتى وقت متأخر.\nلا تكذب علي، لقد اتصلت بهم.",
+            "Where were you last night?\nلقد كنت في المكتب حتى وقت متأخر.\nلا تكذب علي، لقد اتصلت بهم.",
+            "Arabic", "English"));
     }
 }

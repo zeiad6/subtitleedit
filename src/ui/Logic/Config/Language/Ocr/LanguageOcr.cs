@@ -190,6 +190,8 @@ public class LanguageOcr
     public string UpdateCrispEmbedDetailsQuestion { get; set; }
     public string MistralApiKeyMissing { get; set; }
     public string MistralApiKeyMessage { get; set; }
+    public string GoogleLensApiKeyMissing { get; set; }
+    public string GoogleLensApiKeyMessage { get; set; }
     public string TesseractOcrFailedX { get; set; }
     public string OllamaOcrFailedXYZ { get; set; }
     public string LlamaCppOcrFailedXYZ { get; set; }
@@ -206,6 +208,8 @@ public class LanguageOcr
     {
         MistralApiKeyMissing = "Mistral API key missing";
         MistralApiKeyMessage = "You must enter a valid Mistral API key.\n\nGet your API key from https://mistral.ai/";
+        GoogleLensApiKeyMissing = "Google Lens API key missing";
+        GoogleLensApiKeyMessage = "You must enter your own Google Lens API key.\n\nCreate one in the Google Cloud console (https://console.cloud.google.com/apis/credentials) and enter it in the OCR window next to the Google Lens language.";
         TesseractOcrFailedX = "Tesseract OCR failed:\n\n{0}";
         OllamaOcrFailedXYZ = "Ollama OCR failed (model \"{0}\" at {1}):\n\n{2}";
         LlamaCppOcrFailedXYZ = "llama.cpp OCR failed (model \"{0}\" at {1}):\n\n{2}";

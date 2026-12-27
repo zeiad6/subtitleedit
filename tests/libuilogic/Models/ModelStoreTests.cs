@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
@@ -81,13 +81,17 @@ public class ModelStoreTests : IDisposable
 
     private static string Hash(byte[] content) => Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
 
-    private static ModelManifestEntry Entry(byte[] content, string id = "test-model", string? url = null) => new()
+    private static ModelManifestEntry Entry(
+        byte[] content,
+        string id = "test-model",
+        string? url = null,
+        long? sizeBytes = null) => new()
     {
         Id = id,
         DisplayName = "Test model",
         Url = url ?? "http://127.0.0.1:9/model.bin",
         Sha256 = Hash(content),
-        SizeBytes = content.Length,
+        SizeBytes = sizeBytes ?? content.Length,
         License = "MIT",
         Kind = ModelKind.Translation,
     };
@@ -378,4 +382,148 @@ public class ModelStoreTests : IDisposable
           ]
         }
         """;
+
+    [Fact]
+    public async Task ADeclaredSizeThatDoesNotMatchTheDownloadIsRefused()
+    {
+        // The manifest states the size as well as the hash. A download that lands on the right
+        // bytes still has to be the size the manifest said, or a truncated-but-hash-matching file
+        // (and a manifest that describes a different model) would install silently.
+        var content = Encoding.UTF8.GetBytes("model bytes");
+        var entry = Entry(content, sizeBytes: content.Length + 7);
+        var store = StoreAt(new RangeHandler(content));
+
+        var exception = await Assert.ThrowsAsync<ModelIntegrityException>(() => store.InstallAsync(entry));
+
+        Assert.Contains("bytes", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task AnUndeclaredSizeInstallsAnyway()
+    {
+        // 0 means the publisher did not state a size. There is nothing to compare against, and the
+        // hash is still the integrity gate, so the install must not be blocked by the absence.
+        var content = Encoding.UTF8.GetBytes("model bytes");
+        var store = StoreAt(new RangeHandler(content));
+
+        var result = await store.InstallAsync(Entry(content, sizeBytes: 0));
+
+        Assert.Equal(content.Length, result.SizeBytes);
+        Assert.True(await store.VerifyAsync(Entry(content, sizeBytes: 0)));
+    }
+
+    [Fact]
+    public async Task ConcurrentInstallsOfTheSameModelInstallItOnce()
+    {
+        // Two callers installing the same model at the same time would both write download.part and
+        // interleave their bytes; the second must wait for the first and then find it installed.
+        var content = Encoding.UTF8.GetBytes("model bytes");
+        var handler = new RangeHandler(content);
+        var store = StoreAt(handler);
+
+        var results = await Task.WhenAll(
+            store.InstallAsync(Entry(content)),
+            store.InstallAsync(Entry(content)));
+
+        Assert.Equal(2, results.Length);
+        Assert.Contains(results, r => r.AlreadyInstalled);
+        Assert.Contains(results, r => !r.AlreadyInstalled);
+
+        // The verified file is on disk exactly once, and no part file is left behind.
+        Assert.Equal(ModelInstallState.Installed, store.GetState(Entry(content)));
+        var folder = store.GetModelFolder(Entry(content));
+        Assert.False(File.Exists(Path.Combine(folder, "download.part")));
+    }
+
+    [Fact]
+    public async Task AnInstalledFileThatWasModifiedAfterwardsIsNotTrusted()
+    {
+        // The metadata says installed, but the bytes on disk are no longer what was verified: the
+        // store must not hand that file to inference.
+        var content = Encoding.UTF8.GetBytes("model bytes");
+        var handler = new RangeHandler(content);
+        var store = StoreAt(handler);
+
+        var installed = await store.InstallAsync(Entry(content));
+        File.WriteAllBytes(installed.FilePath, Encoding.UTF8.GetBytes("tampered!!!!!"));
+
+        Assert.NotEqual(ModelInstallState.Installed, store.GetState(Entry(content)));
+        Assert.False(await store.VerifyAsync(Entry(content)));
+    }
+
+    [Fact]
+    public async Task AnInstalledFileRewrittenWithTheSameLengthIsDetectedAndRepaired()
+    {
+        // A post-install rewrite that keeps the byte length fools a size check - the recorded
+        // metadata, the manifest and the file all still agree on the length - so only the digest
+        // of the bytes on disk catches it. The state must drop, and the next install must
+        // reacquire rather than report the tampered file as already installed.
+        var content = Encoding.UTF8.GetBytes("model bytes");
+        var rewritten = Encoding.UTF8.GetBytes("MODEL BYTES");
+        Assert.Equal(content.Length, rewritten.Length);
+        var handler = new RangeHandler(content);
+        var store = StoreAt(handler);
+        var entry = Entry(content);
+
+        var installed = await store.InstallAsync(entry, cancellationToken: TestContext.Current.CancellationToken);
+        File.WriteAllBytes(installed.FilePath, rewritten);
+
+        Assert.Equal(content.Length, new FileInfo(installed.FilePath).Length);
+        Assert.NotEqual(ModelInstallState.Installed, store.GetState(entry));
+
+        var repaired = await store.InstallAsync(entry, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(repaired.AlreadyInstalled);
+        Assert.Equal(2, handler.Requests);
+        Assert.Equal(content, File.ReadAllBytes(repaired.FilePath));
+        Assert.Equal(ModelInstallState.Installed, store.GetState(entry));
+        Assert.True(await store.VerifyAsync(entry, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task AServerThatIgnoresTheRangeRestartsInsteadOfCorruptingTheFile()
+    {
+        // The part file exists from an earlier attempt, the server answers 200 with the whole body,
+        // and appending it would double the file. The store must start over.
+        var content = Encoding.UTF8.GetBytes("model bytes");
+        var handler = new RangeHandler(content, ignoreRange: true);
+        var store = StoreAt(handler);
+        var folder = store.GetModelFolder(Entry(content));
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "download.part"), content);
+
+        var result = await store.InstallAsync(Entry(content));
+
+        Assert.False(result.AlreadyInstalled);
+        Assert.Equal(content.Length, result.SizeBytes);
+        Assert.True(await store.VerifyAsync(Entry(content)));
+    }
+
+    [Fact]
+    public async Task AModelFolderBehindASymbolicLinkIsRefused()
+    {
+        // A link planted in the model root would point the download (and the install's overwrite)
+        // outside the root the user chose.
+        var content = Encoding.UTF8.GetBytes("model bytes");
+        var entry = Entry(content, id: "linked");
+        var store = StoreAt(new RangeHandler(content));
+        var target = Path.Combine(Path.GetTempPath(), "se-link-target-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(target);
+
+        try
+        {
+            Directory.CreateDirectory(_root);
+            Directory.CreateSymbolicLink(Path.Combine(_root, entry.Id), target);
+
+            var exception = await Assert.ThrowsAsync<IOException>(() => store.InstallAsync(entry));
+            Assert.Contains("symbolic link", exception.Message);
+
+            // Nothing was written through the link.
+            Assert.Empty(Directory.GetFiles(target));
+        }
+        finally
+        {
+            Directory.Delete(target, true);
+        }
+    }
 }
